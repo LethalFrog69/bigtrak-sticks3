@@ -1,5 +1,6 @@
 package com.bigtrak.companion.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -174,6 +176,8 @@ fun BigTrakScreen(
                             Spacer(Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = { showSheet = true },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE8ECF1)),
+                                border = BorderStroke(1.dp, Color(0xFF475060)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -228,6 +232,7 @@ private fun TopControlBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -245,12 +250,13 @@ private fun TopControlBar(
                     Text(
                         text = state.statusMessage,
                         fontSize = 12.sp,
-                        color = Color(0xFFCBD5E1),
+                        color = Color(0xFFE2E8F0),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.width(150.dp)
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                Spacer(Modifier.width(8.dp))
 
                 BatteryBadge(
                     pct = state.telemetry.battPct,
@@ -262,6 +268,12 @@ private fun TopControlBar(
 
             Spacer(Modifier.height(8.dp))
 
+            val chipColors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = BigTrakBlue,
+                selectedLabelColor = Color.White,
+                labelColor = Color(0xFFCBD5E1)
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -271,11 +283,13 @@ private fun TopControlBar(
                     FilterChip(
                         selected = state.transportMode == TransportMode.BLE,
                         onClick = { onToggleTransport(TransportMode.BLE) },
+                        colors = chipColors,
                         label = { Text("BLE", fontSize = 11.sp) }
                     )
                     FilterChip(
                         selected = state.transportMode == TransportMode.WIFI,
                         onClick = { onToggleTransport(TransportMode.WIFI) },
+                        colors = chipColors,
                         label = { Text("Wi-Fi", fontSize = 11.sp) }
                     )
                 }
@@ -284,7 +298,8 @@ private fun TopControlBar(
                     onClick = onConnectClick,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (state.connectionStatus == ConnectionStatus.CONNECTED) BigTrakGreen else BigTrakBlue
+                        containerColor = if (state.connectionStatus == ConnectionStatus.CONNECTED) BigTrakGreen else BigTrakBlue,
+                        contentColor = Color.White
                     ),
                     modifier = Modifier.height(34.dp)
                 ) {
@@ -294,7 +309,8 @@ private fun TopControlBar(
                             ConnectionStatus.CONNECTING -> "Connecting"
                             ConnectionStatus.DISCONNECTED -> "Connect"
                         },
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
@@ -303,11 +319,13 @@ private fun TopControlBar(
                 FilterChip(
                     selected = state.kidMode,
                     onClick = onToggleKidMode,
+                    colors = chipColors,
                     label = { Text(if (state.kidMode) "Kid: ON" else "Kid", fontSize = 11.sp) }
                 )
                 FilterChip(
                     selected = state.muted,
                     onClick = onToggleMute,
+                    colors = chipColors,
                     label = { Text(if (state.muted) "Mute" else "Sound", fontSize = 11.sp) }
                 )
             }
@@ -390,7 +408,7 @@ private fun AdultKeypadPane(state: BigTrakUiState, vm: BigTrakViewModel) {
         ),
         listOf(
             Triple("↺ L90°", OpCode.TURN_L, 90 to 0),
-            Triple("⏸ 1.0s", OpCode.PAUSE, 10 to 0),
+            Triple("WAIT 1s", OpCode.PAUSE, 10 to 0),
             Triple("↻ R90°", OpCode.TURN_R, 90 to 0)
         ),
         listOf(
@@ -425,12 +443,14 @@ private fun AdultKeypadPane(state: BigTrakUiState, vm: BigTrakViewModel) {
                     },
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (op == OpCode.FIRE) BigTrakBlue else BigTrakKey
+                        containerColor = if (op == OpCode.FIRE) BigTrakBlue else BigTrakKey,
+                        contentColor = Color.White
                     ),
+                    border = if (op == OpCode.FIRE) null else BorderStroke(1.dp, Color(0xFF475060)),
                     contentPadding = PaddingValues(vertical = 14.dp, horizontal = 4.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -446,7 +466,7 @@ private fun AdultKeypadPane(state: BigTrakUiState, vm: BigTrakViewModel) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 vm.popLastStep()
             },
-            colors = ButtonDefaults.buttonColors(containerColor = BigTrakAmber),
+            colors = ButtonDefaults.buttonColors(containerColor = BigTrakAmber, contentColor = Color.White),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(1f)
         ) { Text("DEL", fontWeight = FontWeight.Bold) }
@@ -456,7 +476,8 @@ private fun AdultKeypadPane(state: BigTrakUiState, vm: BigTrakViewModel) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 vm.clearQueue()
             },
-            colors = ButtonDefaults.buttonColors(containerColor = BigTrakKey),
+            colors = ButtonDefaults.buttonColors(containerColor = BigTrakKey, contentColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFF475060)),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(1f)
         ) { Text("CLR", fontWeight = FontWeight.Bold) }
@@ -466,7 +487,7 @@ private fun AdultKeypadPane(state: BigTrakUiState, vm: BigTrakViewModel) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 vm.stopRover()
             },
-            colors = ButtonDefaults.buttonColors(containerColor = BigTrakRed),
+            colors = ButtonDefaults.buttonColors(containerColor = BigTrakRed, contentColor = Color.White),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(1f)
         ) { Text("STOP", fontWeight = FontWeight.Bold) }
@@ -476,7 +497,7 @@ private fun AdultKeypadPane(state: BigTrakUiState, vm: BigTrakViewModel) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 vm.runProgram()
             },
-            colors = ButtonDefaults.buttonColors(containerColor = BigTrakGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = BigTrakGreen, contentColor = Color.White),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(1.35f)
         ) { Text("▶ GO", fontWeight = FontWeight.Bold) }
@@ -656,7 +677,7 @@ private fun KidModeDeck(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 6-step visual icon bar
         Row(
@@ -693,8 +714,8 @@ private fun KidModeDeck(
             }
         }
 
-        // Large 2x2 directional + gripper buttons
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        // Large 2x2 directional + strafe + gripper buttons
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             KidActionButton(Icons.Default.ArrowUpward, "Forward", Modifier.weight(1f)) {
                 onPush(OpCode.FWD, 1)
             }
@@ -702,7 +723,15 @@ private fun KidModeDeck(
                 onPush(OpCode.REV, 1)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            KidActionButton(Icons.AutoMirrored.Filled.ArrowBack, "Strafe Left", Modifier.weight(1f)) {
+                onPush(OpCode.STRAFE_L, 1)
+            }
+            KidActionButton(Icons.AutoMirrored.Filled.ArrowForward, "Strafe Right", Modifier.weight(1f)) {
+                onPush(OpCode.STRAFE_R, 1)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             KidActionButton(Icons.AutoMirrored.Filled.RotateLeft, "Turn Left", Modifier.weight(1f)) {
                 onPush(OpCode.TURN_L, 90)
             }
@@ -710,7 +739,7 @@ private fun KidModeDeck(
                 onPush(OpCode.TURN_R, 90)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             KidActionButton(Icons.Default.OpenInFull, "OPEN", Modifier.weight(1f), label = "OPEN") {
                 onPush(OpCode.GRIP_OPEN, 0)
             }
@@ -722,28 +751,28 @@ private fun KidModeDeck(
         // Always-visible GO & STOP
         Button(
             onClick = onGo,
-            colors = ButtonDefaults.buttonColors(containerColor = BigTrakGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = BigTrakGreen, contentColor = Color.White),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
+                .height(60.dp)
         ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(32.dp))
+            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(8.dp))
-            Text("GO", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("GO", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
 
         Button(
             onClick = onStop,
-            colors = ButtonDefaults.buttonColors(containerColor = BigTrakRed),
+            colors = ButtonDefaults.buttonColors(containerColor = BigTrakRed, contentColor = Color.White),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
+                .height(60.dp)
         ) {
-            Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(32.dp))
+            Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(8.dp))
-            Text("STOP", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("STOP", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -758,7 +787,7 @@ private fun KidActionButton(
 ) {
     Box(
         modifier = modifier
-            .height(82.dp)
+            .height(70.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(KidContainer)
             .border(2.dp, Color(0xFF48505E), RoundedCornerShape(16.dp))

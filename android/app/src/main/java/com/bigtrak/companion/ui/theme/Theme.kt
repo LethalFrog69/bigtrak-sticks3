@@ -18,14 +18,19 @@ val KidContainer = Color(0xFF262D38)
 
 private val DarkScheme = darkColorScheme(
     primary = BigTrakBlue,
+    onPrimary = Color.White,
     secondary = BigTrakGreen,
+    onSecondary = Color.White,
     tertiary = BigTrakAmber,
+    onTertiary = Color.White,
     error = BigTrakRed,
+    onError = Color.White,
     background = BigTrakBg,
-    surface = BigTrakPanel,
-    surfaceVariant = BigTrakKey,
     onBackground = Color(0xFFE8ECF1),
-    onSurface = Color(0xFFE8ECF1)
+    surface = BigTrakPanel,
+    onSurface = Color(0xFFE8ECF1),
+    surfaceVariant = BigTrakKey,
+    onSurfaceVariant = Color(0xFFE8ECF1)
 )
 
 @Composable

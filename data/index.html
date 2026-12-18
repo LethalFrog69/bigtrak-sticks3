@@ -43,9 +43,9 @@
   .btn.amber { background: var(--amber); border-color: #f59e0b; }
   .btn.green { background: var(--green); border-color: #42c97a; }
 
-  .kid-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .kid-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .kid-btn {
-    padding: 20px 8px; font-size: 20px; border-radius: 14px; border: 2px solid #48505e;
+    padding: 16px 8px; font-size: 20px; border-radius: 14px; border: 2px solid #48505e;
     background: #2f3542; color: #fff; font-weight: 700; cursor: pointer; touch-action: manipulation;
     display: flex; align-items: center; justify-content: center; gap: 8px;
   }
@@ -91,6 +91,12 @@
       </button>
       <button class="kid-btn" onclick="kidPush('REV', 1)" aria-label="Back">
         <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M12 20l8-8h-5V4H9v8H4z"/></svg>
+      </button>
+      <button class="kid-btn" onclick="kidPush('STRAFE_L', 1)" aria-label="Strafe Left">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M4 12l8-8v5h8v6h-8v5z"/></svg>
+      </button>
+      <button class="kid-btn" onclick="kidPush('STRAFE_R', 1)" aria-label="Strafe Right">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M20 12l-8-8v5H4v6h8v5z"/></svg>
       </button>
       <button class="kid-btn" onclick="kidPush('TURN_L', 90)" aria-label="Turn Left">
         <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M12 5V1L7 6l5 5V7c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8z"/></svg>

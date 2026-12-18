@@ -1,0 +1,212 @@
+#include <Arduino.h>
+#include <M5Unified.h>
+#include <Wire.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
+
+#include "app_state.h"
+#include "core/event_log.h"
+#include "core/motion_controller.h"
+#include "core/sequencer.h"
+#include "core/storage.h"
+#include "core/telemetry.h"
+#include "diag/serial_repl.h"
+#include "hw/ble_service.h"
+#include "hw/imu_heading.h"
+#include "hw/rover_hal.h"
+#include "hw/sound_fx.h"
+#include "net/web_api.h"
+#include "ui/hud.h"
+
+namespace {
+constexpr const char* kApSsid = "BigTrak-StickS3";
+constexpr const char* kApPass = "12345678";
+
+bigtrak::hw::RoverHal g_rover;
+bigtrak::hw::ImuHeading g_imu;
+bigtrak::hw::SoundFx g_sfx;
+bigtrak::core::MotionController g_motion(g_rover, g_imu);
+bigtrak::core::Sequencer g_sequencer(g_motion, g_rover, g_sfx);
+bigtrak::core::Storage g_storage;
+bigtrak::core::EventLog g_log;
+bigtrak::hw::BleService g_ble;
+bigtrak::net::WebApi g_web;
+bigtrak::ui::Hud g_hud;
+bigtrak::diag::SerialRepl g_repl;
+
+bigtrak::AppContext g_ctx{
+    g_rover,
+    g_imu,
+    g_sfx,
+    g_motion,
+    g_sequencer,
+    g_storage,
+    g_log
+};
+
+bigtrak::core::TelemetrySnapshot getSnapshotSafe(uint32_t now_ms) {
+    xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
+    const auto snap = bigtrak::core::captureTelemetry(g_sequencer, g_motion, g_imu, now_ms);
+    xSemaphoreGive(g_ctx.state_mtx);
+    return snap;
+}
+
+void motionTask(void* /*arg*/) {
+    TickType_t last_wake = xTaskGetTickCount();
+    constexpr TickType_t kPeriod = pdMS_TO_TICKS(5); // 200 Hz
+
+    for (;;) {
+        const uint32_t now_us = micros();
+        const uint32_t now_ms = millis();
+
+        if (g_ctx.recal_requested.exchange(false)) {
+            xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
+            const bool idle = !g_sequencer.isRunning();
+            xSemaphoreGive(g_ctx.state_mtx);
+
+            if (idle) {
+                g_imu.calibrateBias(250, 4);
+                g_sfx.play(bigtrak::hw::SoundEffect::Go, millis());
+                xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
+                g_log.push(millis(), "IMU recalibrated");
+                xSemaphoreGive(g_ctx.state_mtx);
+                last_wake = xTaskGetTickCount();
+                continue;
+            }
+        }
+
+        float gx = 0.0f, gy = 0.0f, gz = 0.0f;
+        const bool imu_ok = g_imu.readGyroSample(gx, gy, gz);
+
+        xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
+        if (imu_ok) {
+            g_imu.integrateSample(gx, gy, gz, now_us);
+        }
+        if (g_sequencer.isRunning()) {
+            g_sequencer.update(now_ms);
+        }
+        xSemaphoreGive(g_ctx.state_mtx);
+
+        g_sfx.update(now_ms);
+
+        vTaskDelayUntil(&last_wake, kPeriod);
+    }
+}
+
+void commsUiTask(void* /*arg*/) {
+    uint32_t last_ui_ms = 0;
+
+    for (;;) {
+        const uint32_t now_ms = millis();
+
+#if defined(ENABLE_WIFI_WEB)
+        g_web.handleClient();
+#endif
+#if defined(ENABLE_BLE)
+        if (g_ble.shouldNotify(now_ms)) {
+            g_ble.notifyTelemetry(getSnapshotSafe(now_ms), now_ms);
+        }
+#endif
+
+        if ((now_ms - last_ui_ms) >= 100) {
+            last_ui_ms = now_ms;
+            const auto snap = getSnapshotSafe(now_ms);
+            const bool estop = g_ctx.estop_active.load();
+            g_hud.drawStatus(estop ? "ESTP" : (snap.running ? "RUN" : "RDY"),
+                             snap,
+                             kApSsid,
+                             estop,
+                             g_sfx.isMuted());
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
+} // namespace
+
+void setup() {
+    Serial.begin(115200);
+    auto cfg = M5.config();
+    M5.begin(cfg);
+    M5.Display.setRotation(1);
+    g_hud.begin();
+
+    g_storage.begin();
+    bigtrak::core::CalibrationData cal{};
+    cal.deadband_pwm      = g_rover.config().deadband_pwm;
+    cal.gripper_open_deg  = g_rover.config().gripper_open_deg;
+    cal.gripper_close_deg = g_rover.config().gripper_close_deg;
+    g_storage.loadCalibration(cal);
+    g_motion.setParams(cal.motion);
+    g_rover.setDeadband(cal.deadband_pwm);
+    g_rover.setGripperAngles(cal.gripper_open_deg, cal.gripper_close_deg);
+
+    g_ctx.ap_ssid = kApSsid;
+    g_ctx.i2c_ok = g_rover.begin(Wire);
+    Serial.printf("[ROVER] STM32F030 @ 0x%02X: %s (custom_fw=%s)\n",
+                  g_rover.config().i2c_address,
+                  g_ctx.i2c_ok ? "OK" : "NOT FOUND",
+                  g_rover.hasCustomStm32Fw() ? "yes" : "no");
+
+    g_imu.begin();
+    g_sfx.begin(140);
+
+    g_hud.drawStatus("CAL", {}, kApSsid);
+    g_imu.calibrateBias(250, 4);
+    {
+        const auto& cal_imu = g_imu.calibration();
+        Serial.printf("[IMU] cal=%d up=(%.2f,%.2f,%.2f) bias=(%.2f,%.2f,%.2f)\n",
+                      cal_imu.is_calibrated ? 1 : 0,
+                      cal_imu.up_x, cal_imu.up_y, cal_imu.up_z,
+                      cal_imu.gyro_bias_x_dps, cal_imu.gyro_bias_y_dps, cal_imu.gyro_bias_z_dps);
+    }
+
+    g_ctx.state_mtx = xSemaphoreCreateMutex();
+    configASSERT(g_ctx.state_mtx != nullptr);
+    g_log.push(millis(), g_ctx.i2c_ok ? "Boot OK (0x38)" : "Boot: 0x38 NACK");
+
+#if defined(ENABLE_WIFI_WEB)
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP(kApSsid, kApPass);
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    g_web.begin(g_ctx);
+#endif
+
+#if defined(ENABLE_BLE)
+    g_ble.begin(kApSsid);
+#endif
+
+    xTaskCreatePinnedToCore(motionTask, "MotionTask", 4096, nullptr, 3, &g_ctx.motion_task, 1);
+    xTaskCreatePinnedToCore(commsUiTask, "CommsUiTask", 8192, nullptr, 1, &g_ctx.comms_task, 0);
+    Serial.printf("[BOOT] Ready — AP: %s\n", kApSsid);
+}
+
+void loop() {
+    M5.update();
+    g_repl.poll(g_ctx);
+
+    if (M5.BtnA.wasPressed()) {
+        bool was_running = false;
+        xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
+        if (g_sequencer.isRunning()) {
+            g_sequencer.stop();
+            g_log.push(millis(), "E-STOP BtnA");
+            was_running = true;
+        }
+        xSemaphoreGive(g_ctx.state_mtx);
+        if (was_running) {
+            g_ctx.estop_active.store(true);
+            g_sfx.play(bigtrak::hw::SoundEffect::Clear, millis());
+        }
+    }
+
+    if (M5.BtnA.pressedFor(1200)) {
+        g_ctx.recal_requested.store(true);
+        while (M5.BtnA.isPressed()) {
+            M5.update();
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(20));
+}

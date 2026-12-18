@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Big Trak — StickS3</title>
+<style>
+  :root {
+    --bg: #121519; --panel: #1c2026; --key: #2e343e; --txt: #e8ecf1;
+    --led-bg: #0c1610; --led-fg: #4af626; --green: #27ae60; --red: #c0392b; --blue: #2e86de; --amber: #d97706;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body {
+    margin: 0; padding: 12px; background: var(--bg); color: var(--txt);
+    min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  }
+  .deck {
+    width: 100%; max-width: 400px; background: var(--panel); border: 1px solid #303742;
+    border-radius: 16px; padding: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.5);
+  }
+  .mode-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
+  .mode-btn { padding: 8px 12px; border-radius: 8px; font-size: 12px; background: #2c313c; color: var(--txt); border: 1px solid #444b58; cursor: pointer; }
+  .mode-btn.active { background: var(--blue); border-color: #4aa3ff; }
+  .screen {
+    background: var(--led-bg); color: var(--led-fg); border: 2px solid #17271d; border-radius: 8px;
+    font-family: ui-monospace, monospace; font-size: 12px; padding: 8px 10px; min-height: 44px; margin-bottom: 8px;
+    line-height: 1.4; word-break: break-word;
+  }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .action-row { display: grid; grid-template-columns: 1fr 1fr 1fr 1.4fr; gap: 8px; margin-bottom: 10px; }
+  .btn {
+    background: var(--key); color: var(--txt); border: 1px solid #434b57; border-radius: 10px;
+    padding: 14px 6px; font-weight: 700; font-size: 14px; cursor: pointer; touch-action: manipulation;
+  }
+  .btn:active, .kid-btn:active { transform: scale(0.95); }
+  .btn.blue { background: var(--blue); border-color: #4aa3ff; }
+  .btn.red { background: var(--red); border-color: #e05a4d; }
+  .btn.amber { background: var(--amber); border-color: #f59e0b; }
+  .btn.green { background: var(--green); border-color: #42c97a; }
+
+  .kid-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .kid-btn {
+    padding: 20px 8px; font-size: 20px; border-radius: 14px; border: 2px solid #48505e;
+    background: #2f3542; color: #fff; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .kid-go { background: var(--green); border-color: #42c97a; grid-column: span 2; font-size: 22px; padding: 18px; }
+  .kid-stop { background: var(--red); border-color: #e05a4d; grid-column: span 2; font-size: 22px; padding: 18px; }
+  .kid-steps { display: flex; gap: 6px; justify-content: center; min-height: 46px; margin-bottom: 12px; flex-wrap: wrap; }
+  .kid-chip {
+    width: 44px; height: 44px; border-radius: 10px; background: #1a2026; border: 2px solid #2e3640;
+    display: flex; align-items: center; justify-content: center; color: #a7f3d0;
+  }
+  .kid-chip.active { background: var(--green); border-color: #6ee7b7; color: #07140d; transform: scale(1.08); }
+  .hidden { display: none !important; }
+
+  details { background: #16191e; border: 1px solid #2a303a; border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: 13px; }
+  summary { cursor: pointer; font-weight: 600; color: #b8c2cc; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; }
+  input, select { background: #232830; color: var(--txt); border: 1px solid #3c4450; border-radius: 6px; padding: 6px 8px; font-size: 13px; width: 110px; }
+  .log-box { font-family: ui-monospace, monospace; font-size: 11px; color: #9fb3c8; max-height: 140px; overflow-y: auto; margin-top: 8px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="deck">
+  <div class="mode-bar">
+    <button id="btn_kid_toggle" class="mode-btn" onclick="toggleKidMode()">Kid Mode: OFF</button>
+    <button id="btn_mute" class="mode-btn" onclick="toggleMute()">Sound: ON</button>
+  </div>
+
+  <!-- Kid Mode Panel -->
+  <div id="kid_panel" class="hidden">
+    <div id="kid_steps" class="kid-steps"></div>
+    <div class="kid-grid">
+      <button class="kid-btn" onclick="kidPush('FWD', 1)" aria-label="Forward">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M12 4l-8 8h5v8h6v-8h5z"/></svg>
+      </button>
+      <button class="kid-btn" onclick="kidPush('REV', 1)" aria-label="Back">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M12 20l8-8h-5V4H9v8H4z"/></svg>
+      </button>
+      <button class="kid-btn" onclick="kidPush('TURN_L', 90)" aria-label="Turn Left">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M12 5V1L7 6l5 5V7c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8z"/></svg>
+      </button>
+      <button class="kid-btn" onclick="kidPush('TURN_R', 90)" aria-label="Turn Right">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor"><path d="M12 5V1l5 5-5 5V7c-3.3 0-6 2.7-6 6s2.7 6 6 6 6-2.7 6-6h2c0 4.4-3.6 8-8 8s-8-3.6-8-8 3.6-8 8-8z"/></svg>
+      </button>
+      <button class="kid-btn" onclick="kidPush('GRIP_OPEN', 0)" style="font-size:16px;">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M4 12l5-5v3h6V7l5 5-5 5v-3H9v3z"/></svg> OPEN
+      </button>
+      <button class="kid-btn" onclick="kidPush('GRIP_CLOSE', 0)" style="font-size:16px;">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M9 12l-5-5v3H1v4h3v3zm6 0l5-5v3h3v4h-3v3z"/></svg> GRAB
+      </button>
+      <button class="kid-btn kid-go" onclick="runProg()">&#9654; GO</button>
+      <button class="kid-btn kid-stop" onclick="kidStopOrClear()">&#9632; STOP</button>
+    </div>
+  </div>
+
+  <!-- Adult Telemetry & Keypad -->
+  <div id="adult_panel">
+    <div id="telemetry" class="screen" style="min-height:auto;">HDG: +0.0&deg; | READY</div>
+    <div id="steps_bar" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;"></div>
+    <div id="queue_screen" class="screen">READY &mdash; Queue empty</div>
+
+    <div class="grid">
+      <button class="btn" onclick="push('TURN_L', 45)">&#8634; L45&deg;</button>
+      <button class="btn" onclick="push('FWD', 1)">&#9650; FWD 1</button>
+      <button class="btn" onclick="push('TURN_R', 45)">&#8635; R45&deg;</button>
+
+      <button class="btn" onclick="push('TURN_L', 90)">&#8634; L90&deg;</button>
+      <button class="btn" onclick="push('PAUSE', 10)">&#9208; 1.0s</button>
+      <button class="btn" onclick="push('TURN_R', 90)">&#8635; R90&deg;</button>
+
+      <button class="btn" onclick="push('GRIP_OPEN', 0)">OPEN</button>
+      <button class="btn" onclick="push('REV', 1)">&#9660; REV 1</button>
+      <button class="btn" onclick="push('GRIP_CLOSE', 0)">GRAB</button>
+
+      <button class="btn" onclick="push('TURN_R', 180)">&#10226; 180&deg;</button>
+      <button class="btn blue" onclick="push('FIRE', 2)">&#10022; FIRE 2</button>
+      <button class="btn" onclick="push('REPEAT', 2, 2)">RPT 2x2</button>
+    </div>
+
+    <div class="action-row">
+      <button class="btn amber" onclick="popStep()">DEL</button>
+      <button class="btn" onclick="clearProg()">CLR</button>
+      <button class="btn red" onclick="stopRover()">STOP</button>
+      <button class="btn green" onclick="runProg()">&#9654; GO</button>
+    </div>
+
+    <details>
+      <summary>Saved Programs (LittleFS)</summary>
+      <div class="row">
+        <input id="prog_name" type="text" placeholder="program_name" style="flex:1;" />
+        <button class="mode-btn" onclick="saveProg()">Save</button>
+      </div>
+      <div class="row">
+        <select id="prog_list" style="flex:1;"></select>
+        <button class="mode-btn" onclick="loadProg()">Load</button>
+        <button class="mode-btn" onclick="delProg()">Del</button>
+      </div>
+    </details>
+
+    <details>
+      <summary>Tuning (RoverC-Pro)</summary>
+      <div class="row"><label>ms / length</label><input id="c_ms" type="number" value="950" /></div>
+      <div class="row"><label>cruise_speed</label><input id="c_spd" type="number" value="45" /></div>
+      <div class="row"><label>max_turn_speed</label><input id="c_tspd" type="number" value="48" /></div>
+      <div class="row"><label>kp_turn</label><input id="c_kp" type="number" step="0.1" value="1.8" /></div>
+      <div class="row"><label>kd_turn</label><input id="c_kd" type="number" step="0.02" value="0.18" /></div>
+      <div class="row"><label>deadband_pwm</label><input id="c_db" type="number" value="18" /></div>
+      <div class="row"><label>grip_open_deg</label><input id="c_gopen" type="number" value="10" /></div>
+      <div class="row"><label>grip_close_deg</label><input id="c_gclose" type="number" value="90" /></div>
+      <div class="row">
+        <button class="mode-btn" style="flex:1;" onclick="saveCal()">Save Calibration</button>
+        <button class="mode-btn" onclick="recalImu()">Recal IMU</button>
+      </div>
+    </details>
+
+    <details ontoggle="if(this.open) refreshLogs()">
+      <summary>Event Log</summary>
+      <div class="row">
+        <button class="mode-btn" onclick="refreshLogs()">Refresh</button>
+      </div>
+      <div id="log_box" class="log-box">No logs loaded</div>
+    </details>
+  </div>
+</div>
+
+<script>
+const prog = [];
+let kidMode = false;
+let isMuted = false;
+let lastRunning = false;
+const KID_MAX_STEPS = 6;
+
+const KID_SVGS = {
+  FWD:        '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 4l-8 8h5v8h6v-8h5z"/></svg>',
+  REV:        '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 20l8-8h-5V4H9v8H4z"/></svg>',
+  TURN_L:     '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 5V1L7 6l5 5V7c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8z"/></svg>',
+  TURN_R:     '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 5V1l5 5-5 5V7c-3.3 0-6 2.7-6 6s2.7 6 6 6 6-2.7 6-6h2c0 4.4-3.6 8-8 8s-8-3.6-8-8 3.6-8 8-8z"/></svg>',
+  GRIP_OPEN:  '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M4 12l5-5v3h6V7l5 5-5 5v-3H9v3z"/></svg>',
+  GRIP_CLOSE: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M9 12l-5-5v3H1v4h3v3zm6 0l5-5v3h3v4h-3v3z"/></svg>'
+};
+
+function buzz(ms = 15) {
+  if (navigator.vibrate) navigator.vibrate(ms);
+}
+
+function render() {
+  const q = document.getElementById('queue_screen');
+  q.textContent = prog.length ? prog.map((c, i) => `${i+1}:${c.op}(${c.param})`).join(' ') : 'READY — Queue empty';
+  renderSteps(-1);
+}
+
+function renderSteps(activeIdx = -1) {
+  const bar = document.getElementById('steps_bar');
+  bar.innerHTML = '';
+  prog.forEach((c, i) => {
+    const chip = document.createElement('span');
+    const active = i === activeIdx;
+    chip.textContent = `${i+1}:${c.op}(${c.param})`;
+    chip.style.cssText =
+      `padding:4px 6px;border-radius:6px;font-family:ui-monospace,monospace;font-size:11px;` +
+      (active ? 'background:#27ae60;color:#0b140e;font-weight:700;' : 'background:#1b1f24;color:#8fe8b3;border:1px solid #2e343d;');
+    bar.appendChild(chip);
+  });
+}
+
+function renderKidSteps(activeIdx = -1) {
+  const el = document.getElementById('kid_steps');
+  if (!el) return;
+  el.innerHTML = '';
+  for (let i = 0; i < prog.length; i++) {
+    const chip = document.createElement('div');
+    chip.className = 'kid-chip' + (i === activeIdx ? ' active' : '');
+    chip.innerHTML = KID_SVGS[prog[i].op] || prog[i].op;
+    el.appendChild(chip);
+  }
+}
+
+function push(op, param, aux = 0) {
+  if (prog.length >= 32) return;
+  buzz(15);
+  prog.push({ op, param, aux });
+  render();
+}
+
+function popStep() {
+  if (!prog.length) return;
+  buzz(15);
+  prog.pop();
+  render();
+}
+
+function kidPush(op, param) {
+  if (prog.length >= KID_MAX_STEPS) return;
+  buzz(15);
+  prog.push({ op, param, aux: 0 });
+  render();
+  renderKidSteps(-1);
+}
+
+async function runProg() {
+  if (!prog.length) return;
+  buzz(30);
+  await fetch('/api/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ program: prog })
+  });
+}
+
+async function stopRover() {
+  buzz(40);
+  try { await fetch('/api/stop', { method: 'POST' }); } catch (_) {}
+}
+
+async function clearProg() {
+  buzz(40);
+  prog.length = 0;
+  render();
+  renderKidSteps(-1);
+  try { await fetch('/api/stop', { method: 'POST' }); } catch (_) {}
+}
+
+async function kidStopOrClear() {
+  buzz(40);
+  if (lastRunning) {
+    try { await fetch('/api/stop', { method: 'POST' }); } catch (_) {}
+  } else {
+    prog.length = 0;
+    render();
+    renderKidSteps(-1);
+    try { await fetch('/api/stop', { method: 'POST' }); } catch (_) {}
+  }
+}
+
+function syncMuteBtn() {
+  const btn = document.getElementById('btn_mute');
+  btn.textContent = `Sound: ${isMuted ? 'OFF' : 'ON'}`;
+  btn.classList.toggle('active', isMuted);
+}
+
+function toggleKidMode() {
+  kidMode = !kidMode;
+  document.getElementById('btn_kid_toggle').textContent = `Kid Mode: ${kidMode ? 'ON' : 'OFF'}`;
+  document.getElementById('btn_kid_toggle').classList.toggle('active', kidMode);
+  document.getElementById('kid_panel').classList.toggle('hidden', !kidMode);
+  document.getElementById('adult_panel').classList.toggle('hidden', kidMode);
+  if (kidMode) {
+    if (prog.length > KID_MAX_STEPS) prog.length = KID_MAX_STEPS;
+    if (!isMuted) toggleMute();
+    renderKidSteps(-1);
+  }
+}
+
+async function toggleMute() {
+  isMuted = !isMuted;
+  syncMuteBtn();
+  try {
+    await fetch('/api/audio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ muted: isMuted })
+    });
+  } catch (_) {}
+}
+
+async function refreshPrograms() {
+  try {
+    const res = await fetch('/api/programs');
+    if (!res.ok) return;
+    const d = await res.json();
+    const sel = document.getElementById('prog_list');
+    sel.innerHTML = '';
+    (d.programs || []).forEach(n => {
+      const opt = document.createElement('option');
+      opt.value = n; opt.textContent = n;
+      sel.appendChild(opt);
+    });
+  } catch (_) {}
+}
+
+async function saveProg() {
+  const name = document.getElementById('prog_name').value.trim();
+  if (!name || !prog.length) return;
+  await fetch('/api/programs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, program: prog })
+  });
+  refreshPrograms();
+}
+
+async function loadProg() {
+  const name = document.getElementById('prog_list').value;
+  if (!name) return;
+  const res = await fetch('/api/programs?name=' + encodeURIComponent(name));
+  if (!res.ok) return;
+  const d = await res.json();
+  prog.length = 0;
+  (d.program || []).forEach(c => prog.push(c));
+  render();
+}
+
+async function delProg() {
+  const name = document.getElementById('prog_list').value;
+  if (!name) return;
+  await fetch('/api/programs?name=' + encodeURIComponent(name), { method: 'DELETE' });
+  refreshPrograms();
+}
+
+async function loadCal() {
+  try {
+    const res = await fetch('/api/calibration');
+    if (!res.ok) return;
+    const c = await res.json();
+    document.getElementById('c_ms').value = c.ms_per_unit ?? 950;
+    document.getElementById('c_spd').value = c.cruise_speed ?? 45;
+    document.getElementById('c_tspd').value = c.max_turn_speed ?? 48;
+    document.getElementById('c_kp').value = c.kp_turn ?? 1.8;
+    document.getElementById('c_kd').value = c.kd_turn ?? 0.18;
+    document.getElementById('c_db').value = c.deadband_pwm ?? 18;
+    document.getElementById('c_gopen').value = c.gripper_open_deg ?? 10;
+    document.getElementById('c_gclose').value = c.gripper_close_deg ?? 90;
+  } catch (_) {}
+}
+
+async function saveCal() {
+  await fetch('/api/calibration', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ms_per_unit: Number(document.getElementById('c_ms').value),
+      cruise_speed: Number(document.getElementById('c_spd').value),
+      max_turn_speed: Number(document.getElementById('c_tspd').value),
+      kp_turn: Number(document.getElementById('c_kp').value),
+      kd_turn: Number(document.getElementById('c_kd').value),
+      deadband_pwm: Number(document.getElementById('c_db').value),
+      gripper_open_deg: Number(document.getElementById('c_gopen').value),
+      gripper_close_deg: Number(document.getElementById('c_gclose').value)
+    })
+  });
+}
+
+async function recalImu() {
+  try { await fetch('/api/recal', { method: 'POST' }); } catch (_) {}
+}
+
+async function refreshLogs() {
+  try {
+    const res = await fetch('/api/logs');
+    if (!res.ok) return;
+    const d = await res.json();
+    const box = document.getElementById('log_box');
+    const logs = d.logs || [];
+    box.innerHTML = logs.length
+      ? logs.map(l => `[${l.ms}ms] ${l.msg}`).join('<br>')
+      : 'No logs';
+  } catch (_) {}
+}
+
+async function pollStatus() {
+  try {
+    const res = await fetch('/api/status');
+    if (res.ok) {
+      const s = await res.json();
+      lastRunning = !!s.running;
+      if (typeof s.muted === 'boolean' && s.muted !== isMuted) {
+        isMuted = s.muted;
+        syncMuteBtn();
+      }
+      const hdg = Number(s.heading_deg || 0).toFixed(1);
+      const tEl = document.getElementById('telemetry');
+      const badges = (s.dry_run ? ' [BENCH]' : '') + (s.estop ? ' [E-STOP]' : '');
+      if (s.running) {
+        const rem = s.is_turn ? `REM ${Number(s.rem_deg).toFixed(1)}°` : (s.rem_units > 0 ? `REM ${Number(s.rem_units).toFixed(2)} len` : '');
+        tEl.textContent = `HDG: ${hdg}°${badges} | STEP ${s.step + 1}/${s.length} ${s.op}(${s.param}) ${rem}`;
+        renderSteps(s.step);
+        if (kidMode) renderKidSteps(s.step);
+      } else {
+        tEl.textContent = `HDG: ${hdg}°${badges} | READY`;
+        renderSteps(-1);
+        if (kidMode) renderKidSteps(-1);
+      }
+    }
+  } catch (_) {}
+  setTimeout(pollStatus, 250);
+}
+
+refreshPrograms();
+loadCal();
+pollStatus();
+</script>
+</body>
+</html>

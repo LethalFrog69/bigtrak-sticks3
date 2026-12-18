@@ -1,0 +1,10 @@
+{
+  "ms_per_unit": 950,
+  "cruise_speed": 45,
+  "max_turn_speed": 48,
+  "kp_turn": 1.8,
+  "kd_turn": 0.18,
+  "deadband_pwm": 18,
+  "gripper_open_deg": 10,
+  "gripper_close_deg": 90
+}

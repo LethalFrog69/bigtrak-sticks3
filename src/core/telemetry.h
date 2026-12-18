@@ -1,0 +1,74 @@
+#pragma once
+
+#include <cstdint>
+
+#include "core/command.h"
+#include "core/interfaces.h"
+#include "core/motion_controller.h"
+#include "core/sequencer.h"
+
+#if __has_include(<ArduinoJson.h>)
+#include <ArduinoJson.h>
+#define BIGTRAK_TELEM_HAS_ARDUINOJSON 1
+#else
+#define BIGTRAK_TELEM_HAS_ARDUINOJSON 0
+#endif
+
+namespace bigtrak::core {
+
+struct TelemetrySnapshot {
+    bool running{false};
+    std::size_t step{0};
+    std::size_t length{0};
+    OpCode op{OpCode::Nop};
+    uint16_t param{0};
+    float heading_deg{0.0f};
+    float gyro_z_dps{0.0f};
+    bool is_turn{false};
+    float target_deg{0.0f};
+    float rem_deg{0.0f};
+    float rem_units{0.0f};
+    uint32_t uptime_ms{0};
+};
+
+inline TelemetrySnapshot captureTelemetry(const Sequencer& seq,
+                                          const MotionController& motion,
+                                          const IHeadingSensor& imu,
+                                          uint32_t now_ms) noexcept {
+    const auto mt = motion.telemetry(now_ms);
+    const auto& cmd = seq.currentCommand();
+
+    TelemetrySnapshot snap{};
+    snap.running     = seq.isRunning();
+    snap.step        = seq.currentIndex();
+    snap.length      = seq.length();
+    snap.op          = cmd.op;
+    snap.param       = cmd.param;
+    snap.heading_deg = imu.headingDeg();
+    snap.gyro_z_dps  = imu.yawRateDps();
+    snap.is_turn     = mt.is_turn;
+    snap.target_deg  = mt.target_deg;
+    snap.rem_deg     = mt.remaining_deg;
+    snap.rem_units   = mt.remaining_units;
+    snap.uptime_ms   = now_ms;
+    return snap;
+}
+
+#if BIGTRAK_TELEM_HAS_ARDUINOJSON
+inline void telemetryToJson(const TelemetrySnapshot& s, JsonDocument& doc) {
+    doc["running"]     = s.running;
+    doc["step"]        = s.step;
+    doc["length"]      = s.length;
+    doc["op"]          = opToString(s.op);
+    doc["param"]       = s.param;
+    doc["heading_deg"] = s.heading_deg;
+    doc["gyro_z_dps"]  = s.gyro_z_dps;
+    doc["is_turn"]     = s.is_turn;
+    doc["target_deg"]  = s.target_deg;
+    doc["rem_deg"]     = s.rem_deg;
+    doc["rem_units"]   = s.rem_units;
+    doc["uptime_ms"]   = s.uptime_ms;
+}
+#endif
+
+} // namespace bigtrak::core

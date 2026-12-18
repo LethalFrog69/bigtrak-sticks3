@@ -101,15 +101,20 @@ void SerialRepl::handleLine(AppContext& ctx, char* line) {
         const bool running = ctx.sequencer.isRunning();
         const std::size_t step = ctx.sequencer.currentIndex();
         const std::size_t len = ctx.sequencer.length();
+        const auto batt = ctx.battery;
         xSemaphoreGive(ctx.state_mtx);
-        Serial.printf("[REPL] run=%d (%u/%u) i2c=%d custom_stm32=%d muted=%d estop=%d\n",
+        Serial.printf("[REPL] run=%d (%u/%u) i2c=%d custom_stm32=%d muted=%d estop=%d batt=%d%% (%dmV chg=%d ext=%d)\n",
                       running ? 1 : 0,
                       static_cast<unsigned>(step),
                       static_cast<unsigned>(len),
                       ctx.i2c_ok ? 1 : 0,
                       ctx.rover.hasCustomStm32Fw() ? 1 : 0,
                       ctx.sfx.isMuted() ? 1 : 0,
-                      ctx.estop_active.load() ? 1 : 0);
+                      ctx.estop_active.load() ? 1 : 0,
+                      static_cast<int>(batt.pct),
+                      static_cast<int>(batt.mv),
+                      batt.charging ? 1 : 0,
+                      batt.ext_power ? 1 : 0);
     } else if (std::strncmp(line, "grip ", 5) == 0) {
         int deg = 0;
         if (std::sscanf(line + 5, "%d", &deg) == 1) {

@@ -2,6 +2,7 @@
 #include <M5Unified.h>
 #include <Wire.h>
 #include <WiFi.h>
+#include <algorithm>
 #include <esp_wifi.h>
 
 #include "app_state.h"
@@ -44,9 +45,20 @@ bigtrak::AppContext g_ctx{
     g_log
 };
 
+bigtrak::core::BatteryInfo readBatteryInfo() {
+    bigtrak::core::BatteryInfo b{};
+    const int32_t lvl = M5.Power.getBatteryLevel();
+    b.pct = (lvl >= 0) ? static_cast<int8_t>(std::clamp<int32_t>(lvl, 0, 100)) : -1;
+    b.mv = M5.Power.getBatteryVoltage();
+    b.vbus_mv = M5.Power.getVBUSVoltage();
+    b.charging = M5.Power.isCharging();
+    b.ext_power = (b.vbus_mv >= 4000);
+    return b;
+}
+
 bigtrak::core::TelemetrySnapshot getSnapshotSafe(uint32_t now_ms) {
     xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
-    const auto snap = bigtrak::core::captureTelemetry(g_sequencer, g_motion, g_imu, now_ms);
+    const auto snap = bigtrak::core::captureTelemetry(g_sequencer, g_motion, g_imu, now_ms, g_ctx.battery);
     xSemaphoreGive(g_ctx.state_mtx);
     return snap;
 }
@@ -54,6 +66,7 @@ bigtrak::core::TelemetrySnapshot getSnapshotSafe(uint32_t now_ms) {
 void motionTask(void* /*arg*/) {
     TickType_t last_wake = xTaskGetTickCount();
     constexpr TickType_t kPeriod = pdMS_TO_TICKS(5); // 200 Hz
+    uint32_t last_batt_ms = 0;
 
     for (;;) {
         const uint32_t now_us = micros();
@@ -78,9 +91,19 @@ void motionTask(void* /*arg*/) {
         float gx = 0.0f, gy = 0.0f, gz = 0.0f;
         const bool imu_ok = g_imu.readGyroSample(gx, gy, gz);
 
+        const bool poll_batt = (now_ms - last_batt_ms) >= 1000;
+        bigtrak::core::BatteryInfo batt{};
+        if (poll_batt) {
+            last_batt_ms = now_ms;
+            batt = readBatteryInfo();
+        }
+
         xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
         if (imu_ok) {
             g_imu.integrateSample(gx, gy, gz, now_us);
+        }
+        if (poll_batt) {
+            g_ctx.battery = batt;
         }
         if (g_sequencer.isRunning()) {
             g_sequencer.update(now_ms);
@@ -116,7 +139,8 @@ void commsUiTask(void* /*arg*/) {
                              snap,
                              kApSsid,
                              estop,
-                             g_sfx.isMuted());
+                             g_sfx.isMuted(),
+                             g_ctx.i2c_ok);
         }
 
         vTaskDelay(pdMS_TO_TICKS(10));
@@ -152,7 +176,10 @@ void setup() {
     const bool sfx_ok = g_sfx.begin(140);
     Serial.printf("[SFX] Speaker: %s\n", sfx_ok ? "OK" : "FAILED");
 
-    g_hud.drawStatus("CAL", {}, kApSsid);
+    g_ctx.battery = readBatteryInfo();
+    bigtrak::core::TelemetrySnapshot cal_snap{};
+    cal_snap.battery = g_ctx.battery;
+    g_hud.drawStatus("CAL", cal_snap, kApSsid, false, g_sfx.isMuted(), g_ctx.i2c_ok);
     g_imu.calibrateBias(250, 4);
     {
         const auto& cal_imu = g_imu.calibration();

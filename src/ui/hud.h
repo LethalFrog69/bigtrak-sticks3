@@ -13,7 +13,8 @@ public:
                     const core::TelemetrySnapshot& snap,
                     const char* ap_ssid,
                     bool estop = false,
-                    bool muted = false);
+                    bool muted = false,
+                    bool i2c_ok = true);
 
 private:
     M5Canvas canvas_{};

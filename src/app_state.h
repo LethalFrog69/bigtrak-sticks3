@@ -10,6 +10,7 @@
 #include "core/motion_controller.h"
 #include "core/sequencer.h"
 #include "core/storage.h"
+#include "core/telemetry.h"
 #include "hw/imu_heading.h"
 #include "hw/rover_hal.h"
 #include "hw/sound_fx.h"
@@ -32,6 +33,7 @@ struct AppContext {
     TaskHandle_t comms_task{nullptr};
     bool i2c_ok{false};
     const char* ap_ssid{""};
+    core::BatteryInfo battery{};
 };
 
 } // namespace bigtrak

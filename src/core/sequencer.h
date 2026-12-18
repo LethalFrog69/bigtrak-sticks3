@@ -30,6 +30,11 @@ public:
         return (running_ && index_ < length_) ? buffer_[index_] : kNop;
     }
 
+    [[nodiscard]] const Command& nextCommand() const noexcept {
+        static constexpr Command kNop{};
+        return (running_ && (index_ + 1) < length_) ? buffer_[index_ + 1] : kNop;
+    }
+
 private:
     static constexpr std::size_t kMaxImmediateTransitions = 64;
 

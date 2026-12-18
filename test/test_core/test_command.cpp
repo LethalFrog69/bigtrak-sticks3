@@ -339,6 +339,44 @@ void test_sequencer_malformed_repeat_and_stop() {
     TEST_ASSERT_FALSE(mc.isActive());
 }
 
+void test_sequencer_next_command_and_battery_telemetry() {
+    FakeMotorActuator motor;
+    FakeHeadingSensor imu;
+    FakeSoundPlayer sfx;
+    MotionParams params{};
+    params.ms_per_unit = 200;
+    MotionController mc(motor, imu, params);
+    Sequencer seq(mc, motor, sfx);
+
+    ProgramBuffer buf{};
+    buf[0] = {OpCode::Forward, 1, 0};
+    buf[1] = {OpCode::TurnLeft, 90, 0};
+    seq.load(buf, 2);
+    seq.start(0);
+
+    BatteryInfo batt{};
+    batt.pct = 82;
+    batt.mv = 4080;
+    batt.vbus_mv = 5020;
+    batt.charging = true;
+    batt.ext_power = true;
+
+    const auto snap0 = captureTelemetry(seq, mc, imu, 50, batt);
+    TEST_ASSERT_EQUAL(OpCode::Forward, snap0.op);
+    TEST_ASSERT_EQUAL(OpCode::TurnLeft, snap0.next_op);
+    TEST_ASSERT_EQUAL_UINT16(90, snap0.next_param);
+    TEST_ASSERT_EQUAL_INT8(82, snap0.battery.pct);
+    TEST_ASSERT_EQUAL_INT16(4080, snap0.battery.mv);
+    TEST_ASSERT_TRUE(snap0.battery.charging);
+    TEST_ASSERT_TRUE(snap0.battery.ext_power);
+
+    // Advance to step 1 (final step) -> next_op should be Nop
+    TEST_ASSERT_TRUE(seq.update(200));
+    const auto snap1 = captureTelemetry(seq, mc, imu, 210, batt);
+    TEST_ASSERT_EQUAL(OpCode::TurnLeft, snap1.op);
+    TEST_ASSERT_EQUAL(OpCode::Nop, snap1.next_op);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_parse_and_stringify_roundtrip);
@@ -351,5 +389,6 @@ int main(int, char**) {
     RUN_TEST(test_sequencer_basic_steps_and_fire);
     RUN_TEST(test_sequencer_sequential_and_nested_repeats);
     RUN_TEST(test_sequencer_malformed_repeat_and_stop);
+    RUN_TEST(test_sequencer_next_command_and_battery_telemetry);
     return UNITY_END();
 }

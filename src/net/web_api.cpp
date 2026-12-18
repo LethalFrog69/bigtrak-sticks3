@@ -46,7 +46,7 @@ void WebApi::begin(AppContext& ctx) {
     server_.on("/api/status", HTTP_GET, [this, &ctx]() {
         const uint32_t now_ms = millis();
         xSemaphoreTake(ctx.state_mtx, portMAX_DELAY);
-        const auto snap = core::captureTelemetry(ctx.sequencer, ctx.motion, ctx.imu, now_ms);
+        const auto snap = core::captureTelemetry(ctx.sequencer, ctx.motion, ctx.imu, now_ms, ctx.battery);
         const bool imu_cal = ctx.imu.calibration().is_calibrated;
         xSemaphoreGive(ctx.state_mtx);
 

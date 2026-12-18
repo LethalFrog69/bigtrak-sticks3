@@ -40,13 +40,17 @@ struct TelemetrySnapshot {
     float rem_units{0.0f};
     uint32_t uptime_ms{0};
     BatteryInfo battery{};
+    bool muted{false};
+    bool estop{false};
 };
 
 inline TelemetrySnapshot captureTelemetry(const Sequencer& seq,
                                           const MotionController& motion,
                                           const IHeadingSensor& imu,
                                           uint32_t now_ms,
-                                          const BatteryInfo& batt = {}) noexcept {
+                                          const BatteryInfo& batt = {},
+                                          bool muted = false,
+                                          bool estop = false) noexcept {
     const auto mt = motion.telemetry(now_ms);
     const auto& cmd = seq.currentCommand();
     const auto& next = seq.nextCommand();
@@ -67,6 +71,8 @@ inline TelemetrySnapshot captureTelemetry(const Sequencer& seq,
     snap.rem_units   = mt.remaining_units;
     snap.uptime_ms   = now_ms;
     snap.battery     = batt;
+    snap.muted       = muted;
+    snap.estop       = estop;
     return snap;
 }
 
@@ -91,6 +97,8 @@ inline void telemetryToJson(const TelemetrySnapshot& s, JsonDocument& doc) {
     doc["vbus_mv"]     = s.battery.vbus_mv;
     doc["charging"]    = s.battery.charging;
     doc["ext_power"]   = s.battery.ext_power;
+    doc["muted"]       = s.muted;
+    doc["estop"]       = s.estop;
 }
 #endif
 

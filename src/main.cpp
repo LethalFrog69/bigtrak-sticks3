@@ -1,8 +1,10 @@
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <M5Unified.h>
 #include <Wire.h>
 #include <WiFi.h>
 #include <algorithm>
+#include <cstring>
 #include <esp_wifi.h>
 
 #include "app_state.h"
@@ -58,10 +60,96 @@ bigtrak::core::BatteryInfo readBatteryInfo() {
 
 bigtrak::core::TelemetrySnapshot getSnapshotSafe(uint32_t now_ms) {
     xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
-    const auto snap = bigtrak::core::captureTelemetry(g_sequencer, g_motion, g_imu, now_ms, g_ctx.battery);
+    const auto snap = bigtrak::core::captureTelemetry(
+        g_sequencer, g_motion, g_imu, now_ms, g_ctx.battery,
+        g_sfx.isMuted(), g_ctx.estop_active.load());
     xSemaphoreGive(g_ctx.state_mtx);
     return snap;
 }
+
+#if defined(ENABLE_BLE)
+void handleBleCommand(const char* raw_json) {
+    JsonDocument doc;
+    if (deserializeJson(doc, raw_json)) {
+        g_sfx.play(bigtrak::hw::SoundEffect::Error, millis());
+        return;
+    }
+
+    const char* cmd = doc["cmd"] | "";
+    const uint32_t now_ms = millis();
+
+    if (std::strcmp(cmd, "run") == 0) {
+        bigtrak::ProgramBuffer buf{};
+        std::size_t len = 0;
+        for (JsonObjectConst item : doc["program"].as<JsonArrayConst>()) {
+            if (len >= bigtrak::kMaxProgramLength) {
+                break;
+            }
+            bigtrak::Command c{};
+            c.op    = bigtrak::parseOp(item["op"] | "NOP");
+            c.param = item["param"] | 0;
+            c.aux   = item["aux"] | 0;
+            if (c.isValid()) {
+                buf[len++] = c;
+            }
+        }
+        if (len == 0) {
+            g_sfx.play(bigtrak::hw::SoundEffect::Error, now_ms);
+            return;
+        }
+        g_ctx.estop_active.store(false);
+        xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
+        g_sequencer.load(buf, len);
+        g_sequencer.start(now_ms);
+        g_log.push(now_ms, "BLE RUN started");
+        xSemaphoreGive(g_ctx.state_mtx);
+        g_sfx.play(bigtrak::hw::SoundEffect::Go, now_ms);
+    } else if (std::strcmp(cmd, "stop") == 0) {
+        xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
+        g_sequencer.stop();
+        g_log.push(now_ms, "BLE stop");
+        xSemaphoreGive(g_ctx.state_mtx);
+        g_sfx.play(bigtrak::hw::SoundEffect::Clear, now_ms);
+    } else if (std::strcmp(cmd, "audio") == 0) {
+        const bool muted = doc["muted"] | g_sfx.isMuted();
+        g_sfx.setMuted(muted);
+    } else if (std::strcmp(cmd, "recal") == 0) {
+        g_ctx.recal_requested.store(true);
+    } else if (std::strcmp(cmd, "cal") == 0) {
+        bigtrak::core::CalibrationData cal{};
+        xSemaphoreTake(g_ctx.state_mtx, portMAX_DELAY);
+        cal.motion            = g_motion.params();
+        cal.deadband_pwm      = g_rover.config().deadband_pwm;
+        cal.gripper_open_deg  = g_rover.config().gripper_open_deg;
+        cal.gripper_close_deg = g_rover.config().gripper_close_deg;
+
+        cal.motion.ms_per_unit = static_cast<uint32_t>(
+            std::clamp<int>(doc["ms_per_unit"] | static_cast<int>(cal.motion.ms_per_unit), 100, 5000));
+        cal.motion.cruise_speed = static_cast<int8_t>(
+            std::clamp<int>(doc["cruise_speed"] | static_cast<int>(cal.motion.cruise_speed), 15, 100));
+        cal.motion.max_turn_speed = static_cast<int8_t>(
+            std::clamp<int>(doc["max_turn_speed"] | static_cast<int>(cal.motion.max_turn_speed), 15, 100));
+        cal.motion.kp_turn = std::clamp<float>(
+            doc["kp_turn"] | cal.motion.kp_turn, 0.1f, 10.0f);
+        cal.motion.kd_turn = std::clamp<float>(
+            doc["kd_turn"] | cal.motion.kd_turn, 0.0f, 5.0f);
+        cal.deadband_pwm = static_cast<int8_t>(
+            std::clamp<int>(doc["deadband_pwm"] | static_cast<int>(cal.deadband_pwm), 0, 60));
+        cal.gripper_open_deg = static_cast<uint8_t>(
+            std::clamp<int>(doc["gripper_open_deg"] | static_cast<int>(cal.gripper_open_deg), 0, 180));
+        cal.gripper_close_deg = static_cast<uint8_t>(
+            std::clamp<int>(doc["gripper_close_deg"] | static_cast<int>(cal.gripper_close_deg), 0, 180));
+
+        g_motion.setParams(cal.motion);
+        g_rover.setDeadband(cal.deadband_pwm);
+        g_rover.setGripperAngles(cal.gripper_open_deg, cal.gripper_close_deg);
+        g_log.push(now_ms, "BLE cal updated");
+        xSemaphoreGive(g_ctx.state_mtx);
+
+        g_storage.saveCalibration(cal);
+    }
+}
+#endif
 
 void motionTask(void* /*arg*/) {
     TickType_t last_wake = xTaskGetTickCount();
@@ -126,6 +214,10 @@ void commsUiTask(void* /*arg*/) {
         g_web.handleClient();
 #endif
 #if defined(ENABLE_BLE)
+        static char ble_cmd_buf[1024];
+        if (g_ble.popCommand(ble_cmd_buf, sizeof(ble_cmd_buf))) {
+            handleBleCommand(ble_cmd_buf);
+        }
         if (g_ble.shouldNotify(now_ms)) {
             g_ble.notifyTelemetry(getSnapshotSafe(now_ms), now_ms);
         }

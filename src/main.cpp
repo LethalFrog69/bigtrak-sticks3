@@ -173,7 +173,7 @@ void setup() {
                   g_rover.hasCustomStm32Fw() ? "yes" : "no");
 
     g_imu.begin();
-    const bool sfx_ok = g_sfx.begin(140);
+    const bool sfx_ok = g_sfx.begin(200);
     Serial.printf("[SFX] Speaker: %s\n", sfx_ok ? "OK" : "FAILED");
 
     g_ctx.battery = readBatteryInfo();

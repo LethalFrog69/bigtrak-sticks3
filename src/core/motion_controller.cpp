@@ -18,6 +18,19 @@ void MotionController::startDrive(int16_t units, uint32_t now_ms) {
     settled_ticks_ = 0;
 }
 
+void MotionController::startStrafe(int16_t units, uint32_t now_ms) {
+    if (units == 0) {
+        stop();
+        return;
+    }
+    imu_.resetHeading();
+    mode_ = Mode::Strafing;
+    start_ms_ = now_ms;
+    strafe_dir_ = (units > 0) ? 1 : -1;
+    drive_duration_ms_ = static_cast<uint32_t>(std::abs(static_cast<int32_t>(units))) * params_.ms_per_unit;
+    settled_ticks_ = 0;
+}
+
 void MotionController::startTurn(float delta_deg, uint32_t now_ms) {
     if (std::fabs(delta_deg) < params_.turn_tolerance_deg) {
         stop();
@@ -35,16 +48,20 @@ bool MotionController::update(uint32_t now_ms) {
         return false;
     }
 
-    if (mode_ == Mode::Driving) {
+    if (mode_ == Mode::Driving || mode_ == Mode::Strafing) {
         if ((now_ms - start_ms_) >= drive_duration_ms_) {
             stop();
             return false;
         }
-        // Gentle heading-hold correction while driving straight
+        // Gentle heading-hold correction while driving straight or strafing
         const float err = -imu_.headingDeg();
         const float clamped = std::clamp(err * 1.2f, -20.0f, 20.0f);
         const int8_t corr = static_cast<int8_t>(std::lround(clamped));
-        rover_.drive(static_cast<int8_t>(drive_dir_ * params_.cruise_speed), corr);
+        if (mode_ == Mode::Driving) {
+            rover_.drive(static_cast<int8_t>(drive_dir_ * params_.cruise_speed), corr, 0);
+        } else {
+            rover_.drive(0, corr, static_cast<int8_t>(strafe_dir_ * params_.cruise_speed));
+        }
         return true;
     }
 
@@ -98,7 +115,7 @@ MotionTelemetry MotionController::telemetry(uint32_t now_ms) const noexcept {
         t.is_turn = true;
         t.target_deg = target_deg_;
         t.remaining_deg = target_deg_ - imu_.headingDeg();
-    } else if (mode_ == Mode::Driving) {
+    } else if (mode_ == Mode::Driving || mode_ == Mode::Strafing) {
         const uint32_t elapsed = now_ms - start_ms_;
         t.remaining_ms = (elapsed < drive_duration_ms_) ? (drive_duration_ms_ - elapsed) : 0;
         t.remaining_units = (params_.ms_per_unit > 0)

@@ -1,5 +1,5 @@
 {
-  "ms_per_unit": 950,
+  "ms_per_unit": 450,
   "cruise_speed": 45,
   "max_turn_speed": 48,
   "kp_turn": 1.8,

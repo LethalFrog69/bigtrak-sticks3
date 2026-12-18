@@ -65,6 +65,22 @@ void Sequencer::beginCurrentStep(uint32_t now_ms) {
                 ++index_;
                 break;
 
+            case OpCode::StrafeLeft:
+                motion_.startStrafe(-static_cast<int16_t>(cmd.param), now_ms);
+                if (motion_.isActive()) {
+                    return;
+                }
+                ++index_;
+                break;
+
+            case OpCode::StrafeRight:
+                motion_.startStrafe(static_cast<int16_t>(cmd.param), now_ms);
+                if (motion_.isActive()) {
+                    return;
+                }
+                ++index_;
+                break;
+
             case OpCode::TurnLeft:
                 motion_.startTurn(static_cast<float>(cmd.param), now_ms);
                 if (motion_.isActive()) {

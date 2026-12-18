@@ -7,7 +7,7 @@
 namespace bigtrak::core {
 
 struct MotionParams {
-    uint32_t ms_per_unit{950};
+    uint32_t ms_per_unit{450};
     int8_t cruise_speed{45};
     int8_t max_turn_speed{48};
     float kp_turn{1.8f};
@@ -31,6 +31,7 @@ public:
         : rover_(rover), imu_(imu), params_(params) {}
 
     void startDrive(int16_t units, uint32_t now_ms);
+    void startStrafe(int16_t units, uint32_t now_ms);
     void startTurn(float delta_deg, uint32_t now_ms);
     bool update(uint32_t now_ms);
     void stop();
@@ -41,7 +42,7 @@ public:
     [[nodiscard]] MotionTelemetry telemetry(uint32_t now_ms) const noexcept;
 
 private:
-    enum class Mode : uint8_t { Idle, Driving, Turning };
+    enum class Mode : uint8_t { Idle, Driving, Strafing, Turning };
 
     IMotorActuator& rover_;
     IHeadingSensor& imu_;
@@ -51,6 +52,7 @@ private:
     uint32_t start_ms_{0};
     uint32_t drive_duration_ms_{0};
     int8_t drive_dir_{1};
+    int8_t strafe_dir_{1};
     float target_deg_{0.0f};
     uint8_t settled_ticks_{0};
 };

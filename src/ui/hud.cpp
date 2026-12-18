@@ -102,6 +102,16 @@ void drawOpIcon(M5Canvas& c, bigtrak::OpCode op, int x, int y, int size) {
             c.fillTriangle(cx, cy + 22, cx - 18, cy + 2, cx + 18, cy + 2, TFT_CYAN);
             break;
 
+        case bigtrak::OpCode::StrafeLeft:
+            c.fillTriangle(cx - 22, cy, cx - 2, cy - 18, cx - 2, cy + 18, TFT_CYAN);
+            c.fillRect(cx - 2, cy - 7, 22, 14, TFT_CYAN);
+            break;
+
+        case bigtrak::OpCode::StrafeRight:
+            c.fillRect(cx - 20, cy - 7, 22, 14, TFT_CYAN);
+            c.fillTriangle(cx + 22, cy, cx + 2, cy - 18, cx + 2, cy + 18, TFT_CYAN);
+            break;
+
         case bigtrak::OpCode::TurnLeft:
             drawThickArc(c, cx + 2, cy + 2, 18, -120.0f, 120.0f, kAmber);
             // Arrowhead pointing left/CCW at top
@@ -178,8 +188,10 @@ void drawCompass(M5Canvas& c, int cx, int cy, int r, float heading_deg) {
 
 void formatCommandShort(bigtrak::OpCode op, uint16_t param, char* out, std::size_t cap) {
     switch (op) {
-        case bigtrak::OpCode::Forward:   std::snprintf(out, cap, "FWD %u", param); break;
-        case bigtrak::OpCode::Reverse:   std::snprintf(out, cap, "REV %u", param); break;
+        case bigtrak::OpCode::Forward:     std::snprintf(out, cap, "FWD %u", param); break;
+        case bigtrak::OpCode::Reverse:     std::snprintf(out, cap, "REV %u", param); break;
+        case bigtrak::OpCode::StrafeLeft:  std::snprintf(out, cap, "STR L %u", param); break;
+        case bigtrak::OpCode::StrafeRight: std::snprintf(out, cap, "STR R %u", param); break;
         case bigtrak::OpCode::TurnLeft:  std::snprintf(out, cap, "L %u deg", param); break;
         case bigtrak::OpCode::TurnRight: std::snprintf(out, cap, "R %u deg", param); break;
         case bigtrak::OpCode::Pause:     std::snprintf(out, cap, "%.1fs", param * 0.1f); break;

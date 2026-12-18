@@ -128,9 +128,13 @@
       <button class="btn" onclick="push('REV', 1)">&#9660; REV 1</button>
       <button class="btn" onclick="push('GRIP_CLOSE', 0)">GRAB</button>
 
+      <button class="btn" onclick="push('STRAFE_L', 1)">&#9664; STR L</button>
       <button class="btn" onclick="push('TURN_R', 180)">&#10226; 180&deg;</button>
+      <button class="btn" onclick="push('STRAFE_R', 1)">STR R &#9654;</button>
+
       <button class="btn blue" onclick="push('FIRE', 2)">&#10022; FIRE 2</button>
       <button class="btn" onclick="push('REPEAT', 2, 2)">RPT 2x2</button>
+      <button class="btn" onclick="push('REPEAT', 4, 2)">RPT 4x2</button>
     </div>
 
     <div class="action-row">
@@ -155,7 +159,7 @@
 
     <details>
       <summary>Tuning (RoverC-Pro)</summary>
-      <div class="row"><label>ms / length</label><input id="c_ms" type="number" value="950" /></div>
+      <div class="row"><label>ms / length</label><input id="c_ms" type="number" value="450" /></div>
       <div class="row"><label>cruise_speed</label><input id="c_spd" type="number" value="45" /></div>
       <div class="row"><label>max_turn_speed</label><input id="c_tspd" type="number" value="48" /></div>
       <div class="row"><label>kp_turn</label><input id="c_kp" type="number" step="0.1" value="1.8" /></div>
@@ -193,7 +197,9 @@ const KID_SVGS = {
   TURN_L:     '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 5V1L7 6l5 5V7c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8z"/></svg>',
   TURN_R:     '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 5V1l5 5-5 5V7c-3.3 0-6 2.7-6 6s2.7 6 6 6 6-2.7 6-6h2c0 4.4-3.6 8-8 8s-8-3.6-8-8 3.6-8 8-8z"/></svg>',
   GRIP_OPEN:  '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M4 12l5-5v3h6V7l5 5-5 5v-3H9v3z"/></svg>',
-  GRIP_CLOSE: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M9 12l-5-5v3H1v4h3v3zm6 0l5-5v3h3v4h-3v3z"/></svg>'
+  GRIP_CLOSE: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M9 12l-5-5v3H1v4h3v3zm6 0l5-5v3h3v4h-3v3z"/></svg>',
+  STRAFE_L:   '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M4 12l8-8v5h8v6h-8v5z"/></svg>',
+  STRAFE_R:   '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M20 12l-8-8v5H4v6h8v5z"/></svg>'
 };
 
 function buzz(ms = 15) {
@@ -370,7 +376,7 @@ async function loadCal() {
     const res = await fetch('/api/calibration');
     if (!res.ok) return;
     const c = await res.json();
-    document.getElementById('c_ms').value = c.ms_per_unit ?? 950;
+    document.getElementById('c_ms').value = c.ms_per_unit ?? 450;
     document.getElementById('c_spd').value = c.cruise_speed ?? 45;
     document.getElementById('c_tspd').value = c.max_turn_speed ?? 48;
     document.getElementById('c_kp').value = c.kp_turn ?? 1.8;

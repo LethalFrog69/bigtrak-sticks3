@@ -16,7 +16,7 @@ enum class SoundEffect : uint8_t {
 class IMotorActuator {
 public:
     virtual ~IMotorActuator() = default;
-    virtual void drive(int8_t linear, int8_t angular) = 0;
+    virtual void drive(int8_t linear, int8_t angular, int8_t strafe = 0) = 0;
     virtual void setGripper(bool open, uint8_t angle_override_deg = 0) = 0;
     virtual void stop() = 0;
 };

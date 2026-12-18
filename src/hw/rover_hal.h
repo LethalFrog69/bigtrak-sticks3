@@ -25,7 +25,7 @@ public:
     explicit RoverHal(RoverConfig cfg = {}) noexcept : cfg_(cfg) {}
 
     bool begin(TwoWire& bus);
-    void drive(int8_t linear, int8_t angular) override;
+    void drive(int8_t linear, int8_t angular, int8_t strafe = 0) override;
     void setMotorsRaw(int8_t m0, int8_t m1, int8_t m2, int8_t m3);
     void setServoAngle(uint8_t channel, uint8_t angle_deg);
     void setGripper(bool open, uint8_t angle_override_deg = 0) override;

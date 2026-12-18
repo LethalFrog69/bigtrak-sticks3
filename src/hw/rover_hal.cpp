@@ -53,15 +53,27 @@ int8_t RoverHal::applyDeadband(int8_t value) const noexcept {
     return static_cast<int8_t>(std::clamp(static_cast<int>(value), -100, 100));
 }
 
-void RoverHal::drive(int8_t linear, int8_t angular) {
-    const int left  = std::clamp(static_cast<int>(linear) - static_cast<int>(angular), -100, 100);
-    const int right = std::clamp(static_cast<int>(linear) + static_cast<int>(angular), -100, 100);
+void RoverHal::drive(int8_t linear, int8_t angular, int8_t strafe) {
+    // Standard RoverC-Pro mecanum mixing:
+    //   +linear = forward, +strafe = right, +angular = CCW (left)
+    int m0 = static_cast<int>(linear) + static_cast<int>(strafe) - static_cast<int>(angular); // FL
+    int m1 = static_cast<int>(linear) - static_cast<int>(strafe) + static_cast<int>(angular); // FR
+    int m2 = static_cast<int>(linear) - static_cast<int>(strafe) - static_cast<int>(angular); // RL
+    int m3 = static_cast<int>(linear) + static_cast<int>(strafe) + static_cast<int>(angular); // RR
 
-    const int8_t l_cmd = applyDeadband(static_cast<int8_t>(left));
-    const int8_t r_cmd = applyDeadband(static_cast<int8_t>(right));
+    const int max_mag = std::max(std::max(std::abs(m0), std::abs(m1)),
+                                 std::max(std::abs(m2), std::abs(m3)));
+    if (max_mag > 100) {
+        m0 = (m0 * 100) / max_mag;
+        m1 = (m1 * 100) / max_mag;
+        m2 = (m2 * 100) / max_mag;
+        m3 = (m3 * 100) / max_mag;
+    }
 
-    // Standard RoverC-Pro order: FL(0), FR(1), RL(2), RR(3)
-    setMotorsRaw(l_cmd, r_cmd, l_cmd, r_cmd);
+    setMotorsRaw(applyDeadband(static_cast<int8_t>(m0)),
+                 applyDeadband(static_cast<int8_t>(m1)),
+                 applyDeadband(static_cast<int8_t>(m2)),
+                 applyDeadband(static_cast<int8_t>(m3)));
 }
 
 void RoverHal::setMotorsRaw(int8_t m0, int8_t m1, int8_t m2, int8_t m3) {

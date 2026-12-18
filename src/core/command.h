@@ -16,7 +16,9 @@ enum class OpCode : uint8_t {
     Fire,       // param = shot count (1..9)
     Repeat,     // param = count (loops previous `aux` instructions)
     GripOpen,   // param = optional angle override (0 = use calibrated open angle)
-    GripClose   // param = optional angle override (0 = use calibrated close angle)
+    GripClose,  // param = optional angle override (0 = use calibrated close angle)
+    StrafeLeft, // param = distance units (mecanum slide left)
+    StrafeRight // param = distance units (mecanum slide right)
 };
 
 struct Command {
@@ -41,9 +43,11 @@ inline const char* opToString(OpCode op) noexcept {
         case OpCode::Pause:     return "PAUSE";
         case OpCode::Fire:      return "FIRE";
         case OpCode::Repeat:    return "REPEAT";
-        case OpCode::GripOpen:  return "GRIP_OPEN";
-        case OpCode::GripClose: return "GRIP_CLOSE";
-        default:                return "NOP";
+        case OpCode::GripOpen:    return "GRIP_OPEN";
+        case OpCode::GripClose:   return "GRIP_CLOSE";
+        case OpCode::StrafeLeft:  return "STRAFE_L";
+        case OpCode::StrafeRight: return "STRAFE_R";
+        default:                  return "NOP";
     }
 }
 
@@ -58,6 +62,8 @@ inline OpCode parseOp(const char* s) noexcept {
     if (std::strcmp(s, "REPEAT") == 0)     return OpCode::Repeat;
     if (std::strcmp(s, "GRIP_OPEN") == 0)  return OpCode::GripOpen;
     if (std::strcmp(s, "GRIP_CLOSE") == 0) return OpCode::GripClose;
+    if (std::strcmp(s, "STRAFE_L") == 0)   return OpCode::StrafeLeft;
+    if (std::strcmp(s, "STRAFE_R") == 0)   return OpCode::StrafeRight;
     return OpCode::Nop;
 }
 

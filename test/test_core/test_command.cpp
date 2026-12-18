@@ -20,15 +20,17 @@ class FakeMotorActuator final : public IMotorActuator {
 public:
     int8_t last_linear{0};
     int8_t last_angular{0};
+    int8_t last_strafe{0};
     int drive_calls{0};
     int stop_calls{0};
     int grip_calls{0};
     bool last_grip_open{false};
     uint8_t last_grip_override{0};
 
-    void drive(int8_t linear, int8_t angular) override {
+    void drive(int8_t linear, int8_t angular, int8_t strafe = 0) override {
         last_linear = linear;
         last_angular = angular;
+        last_strafe = strafe;
         ++drive_calls;
     }
 
@@ -41,6 +43,7 @@ public:
     void stop() override {
         last_linear = 0;
         last_angular = 0;
+        last_strafe = 0;
         ++stop_calls;
     }
 };
@@ -81,13 +84,17 @@ void test_parse_and_stringify_roundtrip() {
     TEST_ASSERT_EQUAL(OpCode::Pause,     parseOp("PAUSE"));
     TEST_ASSERT_EQUAL(OpCode::Fire,      parseOp("FIRE"));
     TEST_ASSERT_EQUAL(OpCode::Repeat,    parseOp("REPEAT"));
-    TEST_ASSERT_EQUAL(OpCode::GripOpen,  parseOp("GRIP_OPEN"));
-    TEST_ASSERT_EQUAL(OpCode::GripClose, parseOp("GRIP_CLOSE"));
-    TEST_ASSERT_EQUAL(OpCode::Nop,       parseOp("INVALID"));
-    TEST_ASSERT_EQUAL(OpCode::Nop,       parseOp(nullptr));
+    TEST_ASSERT_EQUAL(OpCode::GripOpen,    parseOp("GRIP_OPEN"));
+    TEST_ASSERT_EQUAL(OpCode::GripClose,   parseOp("GRIP_CLOSE"));
+    TEST_ASSERT_EQUAL(OpCode::StrafeLeft,  parseOp("STRAFE_L"));
+    TEST_ASSERT_EQUAL(OpCode::StrafeRight, parseOp("STRAFE_R"));
+    TEST_ASSERT_EQUAL(OpCode::Nop,         parseOp("INVALID"));
+    TEST_ASSERT_EQUAL(OpCode::Nop,         parseOp(nullptr));
 
     TEST_ASSERT_EQUAL_STRING("GRIP_OPEN",  opToString(OpCode::GripOpen));
     TEST_ASSERT_EQUAL_STRING("GRIP_CLOSE", opToString(OpCode::GripClose));
+    TEST_ASSERT_EQUAL_STRING("STRAFE_L",   opToString(OpCode::StrafeLeft));
+    TEST_ASSERT_EQUAL_STRING("STRAFE_R",   opToString(OpCode::StrafeRight));
     TEST_ASSERT_EQUAL_STRING("NOP",        opToString(OpCode::Nop));
 }
 
@@ -377,6 +384,45 @@ void test_sequencer_next_command_and_battery_telemetry() {
     TEST_ASSERT_EQUAL(OpCode::Nop, snap1.next_op);
 }
 
+void test_motion_and_sequencer_strafe() {
+    FakeMotorActuator motor;
+    FakeHeadingSensor imu;
+    FakeSoundPlayer sfx;
+    MotionController mc(motor, imu); // default ms_per_unit = 450, cruise_speed = 45
+    Sequencer seq(mc, motor, sfx);
+
+    TEST_ASSERT_EQUAL_UINT32(450, mc.params().ms_per_unit);
+
+    ProgramBuffer buf{};
+    buf[0] = {OpCode::StrafeLeft, 1, 0};
+    buf[1] = {OpCode::StrafeRight, 1, 0};
+    seq.load(buf, 2);
+    seq.start(0);
+
+    // During StrafeLeft: linear=0, strafe=-45, heading-hold active
+    imu.heading = -5.0f;
+    TEST_ASSERT_TRUE(seq.update(200));
+    TEST_ASSERT_EQUAL_INT8(0, motor.last_linear);
+    TEST_ASSERT_EQUAL_INT8(-45, motor.last_strafe);
+    TEST_ASSERT_GREATER_THAN_INT8(0, motor.last_angular);
+
+    const auto tel = mc.telemetry(225);
+    TEST_ASSERT_TRUE(tel.active);
+    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.5f, tel.remaining_units);
+
+    // Advance past StrafeLeft (450 ms) into StrafeRight
+    imu.heading = 0.0f;
+    TEST_ASSERT_TRUE(seq.update(450));
+    TEST_ASSERT_EQUAL_UINT(1, seq.currentIndex());
+    TEST_ASSERT_TRUE(seq.update(600));
+    TEST_ASSERT_EQUAL_INT8(0, motor.last_linear);
+    TEST_ASSERT_EQUAL_INT8(45, motor.last_strafe);
+
+    // Finish StrafeRight at 900 ms
+    TEST_ASSERT_FALSE(seq.update(900));
+    TEST_ASSERT_FALSE(seq.isRunning());
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_parse_and_stringify_roundtrip);
@@ -390,5 +436,6 @@ int main(int, char**) {
     RUN_TEST(test_sequencer_sequential_and_nested_repeats);
     RUN_TEST(test_sequencer_malformed_repeat_and_stop);
     RUN_TEST(test_sequencer_next_command_and_battery_telemetry);
+    RUN_TEST(test_motion_and_sequencer_strafe);
     return UNITY_END();
 }

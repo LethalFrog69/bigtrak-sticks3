@@ -67,9 +67,13 @@ void RoverHal::drive(int8_t linear, int8_t angular) {
 void RoverHal::setMotorsRaw(int8_t m0, int8_t m1, int8_t m2, int8_t m3) {
 #if defined(DISABLE_MOTORS) || defined(DRY_RUN)
     static uint32_t last_log_ms = 0;
+    static int8_t last_m[4] = {0, 0, 0, 0};
     const uint32_t now = millis();
-    if (now - last_log_ms >= 250) {
+    const bool changed = (m0 != last_m[0] || m1 != last_m[1] || m2 != last_m[2] || m3 != last_m[3]);
+    const bool moving  = (m0 != 0 || m1 != 0 || m2 != 0 || m3 != 0);
+    if (changed || (moving && (now - last_log_ms >= 250))) {
         last_log_ms = now;
+        last_m[0] = m0; last_m[1] = m1; last_m[2] = m2; last_m[3] = m3;
         Serial.printf("[DRY_RUN] Motors FL=%d FR=%d RL=%d RR=%d\n", m0, m1, m2, m3);
     }
     return;

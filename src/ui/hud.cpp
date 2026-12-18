@@ -10,6 +10,7 @@
 namespace bigtrak::ui {
 
 void Hud::begin() {
+    canvas_.setPsram(true);
     canvas_.setColorDepth(16);
     ready_ = canvas_.createSprite(M5.Display.width(), M5.Display.height());
 }

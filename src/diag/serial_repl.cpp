@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <Wire.h>
+#include <esp_heap_caps.h>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -76,10 +77,14 @@ void SerialRepl::handleLine(AppContext& ctx, char* line) {
         xSemaphoreGive(ctx.state_mtx);
         Serial.println("[REPL] Stopped");
     } else if (std::strcmp(line, "heap") == 0) {
-        Serial.printf("[REPL] Free heap: %lu B | Motion HWM: %u | Comms HWM: %u\n",
+        Serial.printf("[REPL] Free heap: %lu B (internal: %lu B) | Motion HWM: %u | Comms HWM: %u\n",
                       static_cast<unsigned long>(ESP.getFreeHeap()),
+                      static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
                       ctx.motion_task ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(ctx.motion_task)) : 0U,
                       ctx.comms_task ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(ctx.comms_task)) : 0U);
+    } else if (std::strcmp(line, "beep") == 0) {
+        ctx.sfx.play(hw::SoundEffect::Go, millis());
+        Serial.println("[REPL] Beep queued");
     } else if (std::strcmp(line, "imu") == 0) {
         xSemaphoreTake(ctx.state_mtx, portMAX_DELAY);
         const auto cal = ctx.imu.calibration();
@@ -132,7 +137,7 @@ void SerialRepl::handleLine(AppContext& ctx, char* line) {
             Serial.printf("[REPL] Spun m%d at %d for 400 ms\n", ch, m[ch]);
         }
     } else {
-        Serial.println("[REPL] Commands: scan | cal | stop | heap | imu | status | grip <deg> | spin <0..3> <pwm>");
+        Serial.println("[REPL] Commands: scan | cal | stop | heap | beep | imu | status | grip <deg> | spin <0..3> <pwm>");
     }
 }
 

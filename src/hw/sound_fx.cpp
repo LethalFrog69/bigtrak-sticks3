@@ -4,8 +4,10 @@
 
 namespace bigtrak::hw {
 
-void SoundFx::begin(uint8_t volume) noexcept {
+bool SoundFx::begin(uint8_t volume) noexcept {
+    const bool ok = M5.Speaker.begin();
     M5.Speaker.setVolume(volume);
+    return ok;
 }
 
 void SoundFx::play(SoundEffect fx, uint32_t /*now_ms*/) noexcept {

@@ -11,7 +11,7 @@ using core::SoundEffect;
 
 class SoundFx final : public core::ISoundPlayer {
 public:
-    void begin(uint8_t volume = 128) noexcept;
+    bool begin(uint8_t volume = 128) noexcept;
     void play(SoundEffect fx, uint32_t now_ms) noexcept override;
     void update(uint32_t now_ms) noexcept;
 

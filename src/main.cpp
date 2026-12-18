@@ -149,7 +149,8 @@ void setup() {
                   g_rover.hasCustomStm32Fw() ? "yes" : "no");
 
     g_imu.begin();
-    g_sfx.begin(140);
+    const bool sfx_ok = g_sfx.begin(140);
+    Serial.printf("[SFX] Speaker: %s\n", sfx_ok ? "OK" : "FAILED");
 
     g_hud.drawStatus("CAL", {}, kApSsid);
     g_imu.calibrateBias(250, 4);

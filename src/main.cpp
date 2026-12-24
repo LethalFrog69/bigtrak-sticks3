@@ -8,6 +8,7 @@
 #include <esp_wifi.h>
 
 #include "app_state.h"
+#include "core/espnow_protocol.h"
 #include "core/event_log.h"
 #include "core/motion_controller.h"
 #include "core/sequencer.h"
@@ -18,6 +19,7 @@
 #include "hw/imu_heading.h"
 #include "hw/rover_hal.h"
 #include "hw/sound_fx.h"
+#include "net/espnow_link.h"
 #include "net/web_api.h"
 #include "ui/hud.h"
 
@@ -34,6 +36,9 @@ bigtrak::core::Storage g_storage;
 bigtrak::core::EventLog g_log;
 bigtrak::hw::BleService g_ble;
 bigtrak::net::WebApi g_web;
+#if defined(ENABLE_ESPNOW)
+bigtrak::net::EspNowLink g_espnow;
+#endif
 bigtrak::ui::Hud g_hud;
 bigtrak::diag::SerialRepl g_repl;
 
@@ -213,6 +218,10 @@ void commsUiTask(void* /*arg*/) {
 #if defined(ENABLE_WIFI_WEB)
         g_web.handleClient();
 #endif
+#if defined(ENABLE_ESPNOW)
+        g_espnow.poll(g_ctx);
+        g_espnow.broadcastTelemetry(getSnapshotSafe(now_ms), g_ctx.i2c_ok, now_ms);
+#endif
 #if defined(ENABLE_BLE)
         static char ble_cmd_buf[1024];
         if (g_ble.popCommand(ble_cmd_buf, sizeof(ble_cmd_buf))) {
@@ -285,11 +294,16 @@ void setup() {
     configASSERT(g_ctx.state_mtx != nullptr);
     g_log.push(millis(), g_ctx.i2c_ok ? "Boot OK (0x38)" : "Boot: 0x38 NACK");
 
-#if defined(ENABLE_WIFI_WEB)
-    WiFi.mode(WIFI_AP);
-    WiFi.softAP(kApSsid, kApPass);
+#if defined(ENABLE_WIFI_WEB) || defined(ENABLE_ESPNOW)
+    WiFi.mode(WIFI_AP_STA);
+    WiFi.softAP(kApSsid, kApPass, bigtrak::core::kEspNowChannel);
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+#if defined(ENABLE_WIFI_WEB)
     g_web.begin(g_ctx);
+#endif
+#if defined(ENABLE_ESPNOW)
+    g_espnow.begin();
+#endif
 #endif
 
 #if defined(ENABLE_BLE)

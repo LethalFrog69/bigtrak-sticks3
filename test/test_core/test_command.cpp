@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/command.h"
+#include "core/espnow_protocol.h"
 #include "core/event_log.h"
 #include "core/interfaces.h"
 #include "core/motion_controller.h"
@@ -423,6 +424,112 @@ void test_motion_and_sequencer_strafe() {
     TEST_ASSERT_FALSE(seq.isRunning());
 }
 
+void test_espnow_run_packet_roundtrip_and_limits() {
+    ProgramBuffer src{};
+    for (std::size_t i = 0; i < kMaxProgramLength; ++i) {
+        OpCode op = OpCode::Forward;
+        if (i % 4 == 1) op = OpCode::StrafeLeft;
+        else if (i % 4 == 2) op = OpCode::GripOpen;
+        else if (i % 4 == 3) op = OpCode::Repeat;
+        src[i] = Command{op, static_cast<uint16_t>(i + 1), static_cast<uint8_t>(i % 3)};
+    }
+
+    EspNowRunPacket pkt{};
+    encodeRunPacket(pkt, 42, src, kMaxProgramLength);
+
+    uint16_t seq = 0;
+    ProgramBuffer dst{};
+    std::size_t count = 0;
+    TEST_ASSERT_TRUE(decodeRunPacket(reinterpret_cast<const uint8_t*>(&pkt), sizeof(pkt), seq, dst, count));
+    TEST_ASSERT_EQUAL_UINT16(42, seq);
+    TEST_ASSERT_EQUAL_UINT(kMaxProgramLength, count);
+    for (std::size_t i = 0; i < kMaxProgramLength; ++i) {
+        TEST_ASSERT_EQUAL(src[i].op, dst[i].op);
+        TEST_ASSERT_EQUAL_UINT16(src[i].param, dst[i].param);
+        TEST_ASSERT_EQUAL_UINT8(src[i].aux, dst[i].aux);
+    }
+
+    // Corrupt a byte -> CRC must reject
+    uint8_t raw[sizeof(pkt)]{};
+    std::memcpy(raw, &pkt, sizeof(pkt));
+    raw[12] ^= 0x01;
+    TEST_ASSERT_FALSE(decodeRunPacket(raw, sizeof(raw), seq, dst, count));
+
+    // Invalid count = 0 -> reject
+    EspNowRunPacket empty_pkt{};
+    encodeRunPacket(empty_pkt, 1, src, 0);
+    TEST_ASSERT_FALSE(decodeRunPacket(reinterpret_cast<const uint8_t*>(&empty_pkt), sizeof(empty_pkt), seq, dst, count));
+}
+
+void test_espnow_action_ack_and_telemetry_roundtrip() {
+    EspNowActionPacket act{};
+    encodeActionPacket(act, 99, EspNowAction::SetMute, 1);
+    uint16_t seq = 0;
+    EspNowAction act_out = EspNowAction::Ping;
+    uint8_t arg = 0;
+    TEST_ASSERT_TRUE(decodeActionPacket(reinterpret_cast<const uint8_t*>(&act), sizeof(act), seq, act_out, arg));
+    TEST_ASSERT_EQUAL_UINT16(99, seq);
+    TEST_ASSERT_EQUAL(EspNowAction::SetMute, act_out);
+    TEST_ASSERT_EQUAL_UINT8(1, arg);
+
+    EspNowAckPacket ack{};
+    encodeAckPacket(ack, 99, true, true);
+    bool ok = false;
+    bool running = false;
+    TEST_ASSERT_TRUE(decodeAckPacket(reinterpret_cast<const uint8_t*>(&ack), sizeof(ack), seq, ok, running));
+    TEST_ASSERT_EQUAL_UINT16(99, seq);
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_TRUE(running);
+
+    TelemetrySnapshot snap{};
+    snap.running           = true;
+    snap.step              = 3;
+    snap.length            = 8;
+    snap.op                = OpCode::StrafeRight;
+    snap.param             = 2;
+    snap.next_op           = OpCode::Fire;
+    snap.next_param        = 3;
+    snap.heading_deg       = -123.4f;
+    snap.is_turn           = false;
+    snap.rem_deg           = 0.0f;
+    snap.rem_units         = 1.5f;
+    snap.battery.pct       = 87;
+    snap.battery.mv        = 4050;
+    snap.battery.charging  = true;
+    snap.battery.ext_power = true;
+    snap.muted             = true;
+    snap.estop             = false;
+
+    EspNowTelemetryPacket tel{};
+    encodeTelemetryPacket(tel, 555, snap, true);
+
+    TelemetrySnapshot out{};
+    bool i2c_ok = false;
+    TEST_ASSERT_TRUE(decodeTelemetryPacket(reinterpret_cast<const uint8_t*>(&tel), sizeof(tel), seq, out, i2c_ok));
+    TEST_ASSERT_EQUAL_UINT16(555, seq);
+    TEST_ASSERT_TRUE(i2c_ok);
+    TEST_ASSERT_TRUE(out.running);
+    TEST_ASSERT_TRUE(out.muted);
+    TEST_ASSERT_FALSE(out.estop);
+    TEST_ASSERT_TRUE(out.battery.charging);
+    TEST_ASSERT_TRUE(out.battery.ext_power);
+    TEST_ASSERT_EQUAL_UINT(3, out.step);
+    TEST_ASSERT_EQUAL_UINT(8, out.length);
+    TEST_ASSERT_EQUAL(OpCode::StrafeRight, out.op);
+    TEST_ASSERT_EQUAL_UINT16(2, out.param);
+    TEST_ASSERT_EQUAL(OpCode::Fire, out.next_op);
+    TEST_ASSERT_EQUAL_UINT16(3, out.next_param);
+    TEST_ASSERT_FLOAT_WITHIN(0.11f, -123.4f, out.heading_deg);
+    TEST_ASSERT_FLOAT_WITHIN(0.11f, 1.5f, out.rem_units);
+    TEST_ASSERT_EQUAL_INT8(87, out.battery.pct);
+    TEST_ASSERT_EQUAL_INT16(4050, out.battery.mv);
+
+    // Bad magic rejection
+    EspNowTelemetryPacket bad_tel = tel;
+    bad_tel.magic = 0x1234;
+    TEST_ASSERT_FALSE(decodeTelemetryPacket(reinterpret_cast<const uint8_t*>(&bad_tel), sizeof(bad_tel), seq, out, i2c_ok));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_parse_and_stringify_roundtrip);
@@ -437,5 +544,7 @@ int main(int, char**) {
     RUN_TEST(test_sequencer_malformed_repeat_and_stop);
     RUN_TEST(test_sequencer_next_command_and_battery_telemetry);
     RUN_TEST(test_motion_and_sequencer_strafe);
+    RUN_TEST(test_espnow_run_packet_roundtrip_and_limits);
+    RUN_TEST(test_espnow_action_ack_and_telemetry_roundtrip);
     return UNITY_END();
 }

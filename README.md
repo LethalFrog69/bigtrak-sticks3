@@ -16,7 +16,17 @@ pio device monitor
 # 3. Build & flash live rover target
 pio run -e m5stack-sticks3 -t upload
 pio run -e m5stack-sticks3 -t uploadfs
+
+# 4. Build & flash Waveshare ESP32-S3-Touch-LCD-2.8 V2 ESP-NOW controller
+pio run -e waveshare-28-controller -t upload
 ```
+
+## Waveshare 2.8" V2 Touch Controller (`waveshare-28-controller`)
+Dedicated handheld controller firmware (`src/controller/`) for the **Waveshare ESP32-S3-Touch-LCD-2.8 V2** (`boards/waveshare-s3-touch-lcd-28.json`, 16 MB Flash, 8 MB OPI PSRAM):
+- **Display & Touch:** `ST7789` 240×320 Portrait SPI (`MOSI=45`, `SCLK=40`, `CS=42`, `DC=41`, `RST=39`, `BL=5`) via LovyanGFX + **V2 `CST3530`** capacitive touch on `Wire1` (`SDA=1`, `SCL=3`, `INT=4`, `RST=2`, I2C `0x58`, 32-bit `0xD0070000` / `0xD00002AB` protocol).
+- **Audio & Power:** `PCM5101A` I2S DAC (`BCLK=48`, `LRC=38`, `DOUT=47`), `kPowerHold=7` latched `HIGH` at boot for battery operation, `kPowerKey=6` (2 s hold to power off), and `kBatteryAdc=8`.
+- **ESP-NOW Link (Channel 1):** Coexists with StickS3 Wi-Fi AP (`192.168.4.1`) and NimBLE BLE. Broadcasts 5 Hz telemetry from the StickS3 and sends CRC16-protected `RunProgram` / `Action` packets with automatic unicast peer discovery and 3× ACK retry.
+- **Portrait 240×320 Touch UI:** `KEYPAD` (15-key + `DEL`/`CLR`/`STOP`/`GO`), `KID` (6-step cap, large buttons, strafe & claw toggle), `PRESETS` (4 built-in missions + 4 NVS-persisted user slots), and `COMPASS` (live vector compass, dual Rover/Controller battery telemetry, mute toggles, IMU zero, power-off).
 
 ## USB-CDC Diagnostic REPL
 While connected to `pio device monitor` (115200 baud):

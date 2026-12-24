@@ -35,6 +35,11 @@ public:
 
     std::size_t programLength() const noexcept { return prog_len_; }
     UiTab activeTab() const noexcept { return tab_; }
+    bool consumeSleepRequest() noexcept {
+        const bool v = sleep_requested_;
+        sleep_requested_ = false;
+        return v;
+    }
 
 private:
     DisplayLgfx* display_{nullptr};
@@ -46,6 +51,7 @@ private:
     LGFX_Sprite canvas_;
     bool sprite_ok_{false};
     bool dirty_{true};
+    bool sleep_requested_{false};
     uint32_t last_render_ms_{0};
 
     UiTab tab_{UiTab::Keypad};

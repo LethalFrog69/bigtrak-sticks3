@@ -9,11 +9,33 @@
 namespace bigtrak::ctrl {
 
 namespace {
+// Realistic single-cell LiPo discharge curve (mV -> %)
 int8_t mvToPct(int16_t mv) noexcept {
-    if (mv <= 3300) return 0;
-    if (mv >= 4180) return 100;
-    const int pct = ((mv - 3300) * 100) / (4180 - 3300);
-    return static_cast<int8_t>(std::clamp(pct, 0, 100));
+    struct Point { int16_t mv; int8_t pct; };
+    static constexpr Point kCurve[] = {
+        {3300,   0},
+        {3500,   5},
+        {3620,  15},
+        {3700,  30},
+        {3760,  45},
+        {3820,  60},
+        {3900,  75},
+        {4000,  88},
+        {4100,  96},
+        {4180, 100},
+    };
+    if (mv <= kCurve[0].mv) return 0;
+    const std::size_t n = sizeof(kCurve) / sizeof(kCurve[0]);
+    if (mv >= kCurve[n - 1].mv) return 100;
+    for (std::size_t i = 1; i < n; ++i) {
+        if (mv <= kCurve[i].mv) {
+            const int32_t span_mv  = kCurve[i].mv - kCurve[i - 1].mv;
+            const int32_t span_pct = kCurve[i].pct - kCurve[i - 1].pct;
+            const int32_t pct = kCurve[i - 1].pct + ((mv - kCurve[i - 1].mv) * span_pct) / span_mv;
+            return static_cast<int8_t>(std::clamp<int32_t>(pct, 0, 100));
+        }
+    }
+    return 100;
 }
 } // namespace
 

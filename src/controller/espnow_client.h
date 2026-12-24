@@ -10,6 +10,7 @@ namespace bigtrak::ctrl {
 class EspNowClient {
 public:
     bool begin();
+    void stop();
     void update(uint32_t now_ms);
 
     bool sendProgram(const ProgramBuffer& buf, std::size_t count, uint32_t now_ms);

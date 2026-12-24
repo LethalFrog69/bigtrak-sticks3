@@ -88,6 +88,17 @@ bool EspNowClient::begin() {
     return true;
 }
 
+void EspNowClient::stop() {
+    if (!initialized_) {
+        return;
+    }
+    esp_now_deinit();
+    WiFi.mode(WIFI_OFF);
+    initialized_ = false;
+    tx_pending_  = false;
+    Serial.println("[ESPNOW-C] Radio off (sleep mode)");
+}
+
 void EspNowClient::ensurePeer(const uint8_t* mac) {
     if (!mac) {
         return;

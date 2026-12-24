@@ -448,8 +448,8 @@ void BigTrakUi::handleCompassTouch(int16_t x, int16_t y, uint32_t now_ms) {
                 audio_->play(CtrlTone::Stop);
                 delay(160);
                 if (!power_->powerOff()) {
-                    audio_->play(CtrlTone::Error);
-                    showToast("UNPLUG USB TO OFF", now_ms, 2200);
+                    // USB is still connected -> enter low-power charge/sleep mode
+                    sleep_requested_ = true;
                 }
                 break;
             default:
@@ -851,7 +851,7 @@ void BigTrakUi::drawCompassTab(uint32_t now_ms) {
                  (flash_btn_id_ == 301) && (now_ms < flash_until_ms_), 1);
     drawRetroKey(10,  272, 106, 36, "ZERO IMU", kColYellowKey, kColBlack,
                  (flash_btn_id_ == 302) && (now_ms < flash_until_ms_), 1);
-    drawRetroKey(124, 272, 106, 36, "POWER OFF", kColHoldKey, kColWhite,
+    drawRetroKey(124, 272, 106, 36, "OFF / SLEEP", kColHoldKey, kColWhite,
                  (flash_btn_id_ == 303) && (now_ms < flash_until_ms_), 1);
 }
 

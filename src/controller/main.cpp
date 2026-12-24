@@ -24,6 +24,32 @@ bigtrak::ctrl::BigTrakUi g_ui;
 char g_repl_buf[64]{};
 std::size_t g_repl_len = 0;
 
+bool g_charge_sleep = false;
+
+void enterChargeSleep() {
+    if (g_charge_sleep) {
+        return;
+    }
+    g_charge_sleep = true;
+    Serial.println("[PWR] Entering low-power charge sleep (tap screen or PWR to wake)");
+    g_display.setBrightness(0);
+    g_espnow.stop();
+    setCpuFrequencyMhz(80);
+}
+
+void exitChargeSleep() {
+    if (!g_charge_sleep) {
+        return;
+    }
+    g_charge_sleep = false;
+    setCpuFrequencyMhz(240);
+    g_espnow.begin();
+    g_display.setBrightness(220);
+    g_audio.play(bigtrak::ctrl::CtrlTone::LinkUp);
+    g_ui.render(millis(), true);
+    Serial.println("[PWR] Woke from charge sleep");
+}
+
 void handleReplLine(const char* line) {
     if (!line || line[0] == '\0') {
         return;
@@ -54,6 +80,12 @@ void handleReplLine(const char* line) {
     } else if (std::strcmp(line, "beep") == 0) {
         g_audio.play(bigtrak::ctrl::CtrlTone::Go);
         Serial.println("[CTRL] Beep queued");
+    } else if (std::strcmp(line, "sleep") == 0) {
+        if (g_charge_sleep) {
+            exitChargeSleep();
+        } else {
+            enterChargeSleep();
+        }
     } else if (std::strcmp(line, "i2c") == 0) {
         Serial.println("[CTRL] Scanning Wire1 (touch bus)...");
         for (uint8_t a = 1; a < 127; ++a) {
@@ -107,13 +139,32 @@ void loop() {
 
     g_power.update(now_ms);
     if (g_power.consumePowerKeyPressedEvent()) {
-        g_audio.play(bigtrak::ctrl::CtrlTone::KeyClick);
-        Serial.println("[PWR] Key pressed (hold 2s to power off on battery)");
+        if (g_charge_sleep) {
+            exitChargeSleep();
+        } else {
+            g_audio.play(bigtrak::ctrl::CtrlTone::Stop);
+            delay(120);
+            enterChargeSleep();
+        }
+        return;
     }
     if (g_power.powerKeyHeldOff()) {
         g_audio.play(bigtrak::ctrl::CtrlTone::Stop);
         delay(160);
-        g_power.powerOff();
+        if (!g_power.powerOff()) {
+            enterChargeSleep();
+        }
+        return;
+    }
+
+    if (g_charge_sleep) {
+        const auto pt = g_touch.poll(now_ms);
+        if (pt.just_pressed) {
+            exitChargeSleep();
+        } else {
+            delay(50);
+        }
+        return;
     }
 
     g_espnow.update(now_ms);
@@ -123,6 +174,10 @@ void loop() {
 
     const auto pt = g_touch.poll(now_ms);
     g_ui.handleTouch(pt, now_ms);
+    if (g_ui.consumeSleepRequest()) {
+        enterChargeSleep();
+        return;
+    }
     g_ui.render(now_ms);
 
     delay(5);
